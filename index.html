@@ -1,0 +1,1870 @@
+﻿<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leia · Estudio de movimiento</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#faf6ed;color:#233d39;font:16px system-ui}main{width:min(1100px,94%);margin:32px auto}header,nav,section,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between}h1{letter-spacing:-1.4px;font-size:30px;margin:0}small,footer{font-size:13px;color:#526b64}strong{color:#b64523;letter-spacing:2px;font-size:12px}button,select{font:600 14px system-ui;border:1px solid #d8dacf;background:#fffdf7;color:inherit;border-radius:12px;padding:10px 15px;cursor:pointer}button:hover{border-color:#cb542d}button.on{background:#234e46;color:white}nav{margin:22px 0 14px}select{margin-left:auto}canvas{width:100%;display:block;border-radius:22px;cursor:pointer}section{padding:18px 0;gap:12px}#play{background:#bc4724;color:white;min-width:116px}label{font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px}input{accent-color:#bc4724;width:105px}input[type=checkbox]{width:16px;height:16px}output{min-width:42px;font-variant-numeric:tabular-nums}#strip{display:flex;gap:8px;overflow:auto;padding:4px 0 12px}#strip button{flex:1;min-width:94px;padding:8px;border:2px solid transparent;background:#e4e9df;font-size:12px}#strip img{width:100%;height:72px;object-fit:contain;display:block;margin-bottom:6px}#strip button.active{border-color:#c24b25;background:#ffe5c9}footer{justify-content:space-between}h2{font-size:16px;margin:8px 0}#count{float:right;font-weight:500}@media(max-width:680px){canvas{height:260px}select{margin:0}main{margin:15px auto}button{padding:9px}h1{font-size:24px}}
+
+#strip button{cursor:grab;touch-action:pan-y;user-select:none;transition:transform .12s}
+#strip img{pointer-events:none}
+ #strip .card.moving{position:relative;z-index:1;cursor:grabbing;transition:none;box-shadow:0 3px 9px #233d3933;background:#ffe5c9}
+#reset{padding:6px 10px;font-size:12px}#reset:disabled{opacity:.5;cursor:default}
+.order{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.order small{flex:1;min-width:160px}
+
+#save{background:#234e46;color:white;padding:7px 12px}
+#status{font-size:13px;color:#914322}
+.card{flex:1;min-width:94px}
+#strip .card button{width:100%;min-width:0}
+#strip .card.off img{opacity:.3;filter:grayscale(1)}
+#strip .card.active button:first-child{border-color:#c24b25;background:#ffe5c9}
+#strip .card .switch{margin-top:4px;padding:5px;cursor:pointer;touch-action:auto;background:#fffdf7;border:1px solid #cdd6ce}
+#strip .off .switch{color:#a03b1a;background:#ffe5c9}
+#strip .switch:disabled{opacity:.45;cursor:default}
+[hidden]{display:none!important}
+.modes{display:flex;gap:6px;margin-top:18px}
+.testing nav button,.testing .order,.testing #strip,.testing footer,.testing #editor{display:none}
+.testing nav{margin:10px 0}
+#trial button,canvas{touch-action:manipulation}
+#leap{background:#bc4724;color:white;min-width:126px}
+#trial select{margin:0}
+#state{font-weight:700}
+#fxControl,#skyControl{margin:10px 0;padding:10px 14px;background:#fffdf7;border:1px solid #d8dacf;border-radius:14px}
+#fxControl summary,#skyControl summary{cursor:pointer;font-weight:650}
+.skyTiming{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-top:9px}
+.skyTiming input{width:80px;padding:5px;border:1px solid #d8dacf;border-radius:7px;color:inherit}
+.fxRow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:7px 0}
+.fxLayer{display:grid;grid-template-columns:200px 1fr 1fr 1.2fr;border-top:1px solid #e4e9df}
+.fxHead{display:flex;align-items:center;gap:5px}
+.fxHead label{flex:1}
+.fxHead button{padding:4px 8px}
+.fxHandle{cursor:grab;touch-action:none;user-select:none;font-size:22px;padding:0 6px}
+.fxLayer.lifting{background:#ffe5c9;position:relative;z-index:1;box-shadow:0 4px 12px #233d3933}
+.fxLayer.lifting .fxHandle{cursor:grabbing}
+.fxAxis{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;min-width:0}
+.fxLayer input[type=range]{flex:1;min-width:30px;width:100%}
+.fxLayer input[type=number]{width:68px;padding:5px;border:1px solid #d8dacf;border-radius:7px;color:inherit}
+#fxText{width:100%;height:75px}
+@media(max-width:850px){.fxLayer{grid-template-columns:1fr 1fr}}
+@media(max-width:500px){.fxHead,.fxAxis:last-child{grid-column:1/-1}}
+</style>
+<main>
+<header><div><strong>LEIA / ENDLESS RUNNER</strong><h1>Estudio de movimiento</h1></div><small>23 láminas · 66 fotogramas</small></header>
+<div class="modes"><button id="viewer" class="on" aria-pressed="true">Visor</button><button id="test" aria-pressed="false">Probar en juego</button></div>
+<nav><span id="state" hidden></span><button>De pie</button><button>Acostada</button><button>Caminar</button><button>Caminar 2</button><button>Correr</button><button>Salto</button><button>Salto 2</button><button>Doble salto</button><button>Dash</button><button>Aterrizaje</button><button>Deslizamiento</button><button>Recibir da&ntilde;o</button><select id="bg" aria-label="Fondo"><option value="paper">Valle de papel</option><option value="drawn">Valle dibujado</option><option value="highlands">Cerro Nevado</option><option value="grid">Cuadrícula</option><option value="dark">Oscuro</option></select></nav>
+<label><input type="checkbox" id="roadProps" checked>Obstáculos en el camino</label>
+<label><input type="checkbox" id="roadDebug">Mostrar hitboxes</label>
+<details id="snowLayerControl" hidden>
+<summary>Capas de Cerro Nevado</summary>
+<div id="snowLayerOptions" class="fxRow"></div>
+</details>
+<canvas width="2200" height="800" aria-label="Vista animada de Leia"></canvas>
+<details id="skyControl">
+<summary>Ciclo de día y noche</summary>
+<div class="skyTiming">
+<label>Día (segundos) <input id="daySeconds" type="number" min="1" step="1" value="60"></label>
+<label>Noche (segundos) <input id="nightSeconds" type="number" min="1" step="1" value="60"></label>
+<button type="button" id="skyReset">Restablecer</button>
+</div>
+</details>
+<label id="slideControl" hidden><input id="slideFx" type="checkbox" checked>Polvo del deslizamiento</label>
+<details id="fxControl" hidden open>
+<summary>Capas del dash</summary>
+<div class="fxRow"><label><input type="checkbox" id="dashFx" checked>Efectos de dash</label>
+<small>X positivo mueve a la derecha · Y positivo mueve hacia abajo · El polvo solo aparece en el suelo.</small></div>
+<small>Arrastra ⠿ o usa las flechas. La primera capa queda al frente. Escala en %.</small>
+<div id="fxLayers"></div>
+<div class="fxRow"><button id="fxSave" class="on">Guardar ajustes</button><button id="fxCopy">Copiar ajustes</button><button id="fxReset">Restablecer</button><small id="fxStatus" role="status"></small></div>
+<textarea id="fxText" readonly hidden aria-label="Ajustes para compartir"></textarea>
+</details>
+<section id="trial" hidden>
+<button id="leap">Saltar</button><button id="dash">Dash &middot; D</button><button id="slide">Deslizar &middot; S / &darr;</button>
+<button id="hit">Chocar &middot; C</button><button id="rock">Probar roca &middot; R</button>
+<label>Premios recolectados <output id="rewardCount">0</output></label>
+<button data-ground="0">De pie · 1</button><button data-ground="1">Acostada · 2</button>
+<button data-ground="2">Caminar · 3</button><button data-ground="5">Caminar 2 · 4</button><button data-ground="3">Correr · 5</button>
+<label>Salto<select id="variant"><option value="4">Original</option><option value="6">Salto 2</option></select></label>
+<label>Tamaño del primer salto <input id="jumpSize" type="range" min="90" max="130" value="110"><output id="jumpPercent">110%</output></label>
+<small>Espacio, ↑ o toca el escenario para saltar. Repite en el aire para el doble salto. Usa 1–5 para elegir cómo sigue Leia al aterrizar.</small>
+</section>
+<section id="editor"><button id="prev" aria-label="Anterior">◀</button><button id="play">Ⅱ Pausar</button><button id="next" aria-label="Siguiente">▶</button>
+<label>FPS <input id="fps" type="range" step="0.5" min="1" max="24"><output id="rate"></output></label>
+<label>Escala <input id="zoom" type="range" min="45" max="190" value="100"><output id="scale"></output></label>
+<label><input type="checkbox" id="guide">Guías</label><label id="extra"><input type="checkbox" id="extend">Incluir Correr C</label><label id="jump"><input type="checkbox" id="arc" checked>Trayectoria de salto</label></section>
+<div class="order"><h2>Secuencia</h2><span id="count"></span><small>Arrastra para reordenar o pulsa para revisar. Alt + ? ? mueve el cuadro seleccionado.</small><span id="status" role="status"></span><button id="save">Guardar orden</button><button id="reset">Restaurar orden</button></div><div id="strip"></div>
+<footer><span id="source"></span><span>Espacio para pausar · ← → para avanzar o retroceder</span></footer>
+</main>
+<script src="snow-mountain.js"></script>
+<script>
+const $=id=>document.getElementById(id),canvas=document.querySelector('canvas'),c=canvas.getContext('2d')
+// Give the second A2 its own editor slot while sharing the same PNG.
+function frameSource(i){return i===63?60:i}
+const images=Array.from({length:67},(_,i)=>{let a=new Image();a.src='assets/fotogramas/'+frameSource(i)+'.png';return a})
+const names=['01. Reposo de pie','02. Reposo acostada','03. CaminarA','03. CaminarB','04   Correr A','04   Correr B','04   Correr C','05   Salto A ','05   Salto B','05   Salto C','Sprite de seis fases de perro caminando','05   Salto B2','05   Salto A1','05   Salto A2','06   Doble saltoA','06   Doble saltoB','07   Aceleraci\u00f3n (Dash) A','07   Aceleraci\u00f3n (Dash) B','08   Aterrizaje A','08   Aterrizaje B','09   Deslizamiento  A','09   Deslizamiento B','10. Recibir da\u00f1o']
+const starts=[0,4,8,11,14,17,20,22,25,27,30,36,39,42,45,47,49,52,55,57,59,61,64], speeds=[3,3,8,11,6,8,6,4,15,16,12.5,4],tabs=[0,1,2,4,5,3,6,7,8,9,10,11].map(i=>document.querySelectorAll('nav button')[i])
+let mode,seq,pos,playing=true,time=0,scrollXWorld=0,last=0
+let skyElapsed=0
+function sheet(i){return starts.findLastIndex(n=>n<=frameSource(i))}
+const orders=new Map(),strip=$('strip')
+let original,key,drag,off,active,defaultOff
+const jumpPreset={
+ order:[22,23,24,25,26,27,28,29,36,55,37,38,56,57,58],
+ off:[25,26,27,28,29,38,58]
+}
+function snapshot(){return {order:seq.slice(),off:[...off]}}
+function changed(){
+ orders.set(key,snapshot())
+ $('status').textContent='Sin guardar'
+ renderStrip()
+}
+$('save').onclick=()=>{
+ try{
+  localStorage.setItem(key,JSON.stringify(snapshot()))
+  orders.delete(key)
+  $('status').textContent='Guardado en este navegador'
+ }catch{$('status').textContent='No se pudo guardar en este navegador'}
+}
+function toggleFrame(n){
+ if(off.has(n))off.delete(n)
+ else if(active.length>1)off.add(n)
+ else return
+ time=0
+ changed()
+}
+function nextEnabled(i,dir=1){
+ while(off.has(seq[i]))i=(i+dir+seq.length)%seq.length
+ return i
+}
+function move(from,to){
+ if(from===to || to<0 || to>=seq.length)return
+ const current=seq[pos]
+ seq.splice(to,0,seq.splice(from,1)[0])
+ pos=off.has(seq[to])?seq.indexOf(current):to;time=0
+ changed()
+ strip.children[to].scrollIntoView({block:'nearest',inline:'nearest'})
+}
+$('reset').onclick=()=>{
+ off=new Set(defaultOff);seq=original.slice();pos=time=0;changed()
+}
+function select(m){
+ cancelDrag()
+ mode=m;pos=time=0
+ $('slideControl').hidden=m!==SLIDE
+ $('fxControl').hidden=m!==DASH
+ $('jump').style.display=[4,6,7].includes(m)?'flex':'none'
+ tabs.forEach((b,i)=>b.classList.toggle('on',i===m))
+ $('extra').style.display=m===3?'flex':'none'
+ $('fps').value=speeds[m]
+ const clip=loadClip(m)
+ ;({original,key,off,seq,defaultOff}=clip)
+ $('status').textContent=orders.has(key)?'Sin guardar':''
+ renderStrip()
+}
+function loadClip(m,combine=true){
+ const original=[[0,1,2,3],[4,5,6,7],[8,9,10,11,12,13],$('extend').checked?[14,15,16,17,18,19,20,21]:[14,15,16,17,18,19],[22,23,24,25,26,27,28,29,36,37,38],[30,31,32,33,34,35],[39,40,41,42,43,44],[45,46,47,48],[49,50,51,52,53,54],[55,56,57,58],[59,60,61,63,62],[64,65,66]][m]
+ const joint=combine&&[4,6,7].includes(m)
+ if(joint)original.push(55,56,57,58)
+ const key='leia.order.'+original.join('-')
+ // Keep the storage key independent of the default playback order.
+ const preset=joint&&m===4?jumpPreset:null
+ let saved=orders.get(key)
+ try{saved??=JSON.parse(localStorage.getItem(key))}catch{}
+ if(preset)saved??=preset
+ if(joint&&saved==null){
+  const jump=loadClip(m,false),landing=loadClip(LAND)
+  saved={order:jump.seq.concat(landing.seq),off:[...jump.off,...landing.off]}
+ }
+ if(m===4 && saved==null){
+  try{
+   for(const size of [8,5]){
+    const oldKey='leia.order.'+original.slice(0,size).join('-')
+    const prior=JSON.parse(localStorage.getItem(oldKey))
+    const order=prior?.order??prior
+    if(Array.isArray(order)&&order.length===size&&original.slice(0,size).every(n=>order.includes(n))){
+     saved={order:[...order,...original.slice(size)],off:prior.off}
+     break
+    }
+   }
+  }catch{}
+ }
+ const off=new Set(original.filter(n=>Array.isArray(saved?.off)&&saved.off.includes(n)))
+ if(off.size===original.length)off.clear()
+ saved=saved?.order??saved
+ const seq=Array.isArray(saved)&&saved.length===original.length&&original.every(n=>saved.includes(n))?saved.slice():original.slice()
+ return {original:preset?.order??original,defaultOff:preset?.off??[],key,off,seq}
+}
+// Only the trailing landing frames play at ground contact.
+function airCount(frames){
+ return Math.max(1,frames.findLastIndex(n=>n<55)+1)
+}
+function renderStrip(){
+ active=seq.filter(n=>!off.has(n))
+ pos=nextEnabled(pos)
+ $('reset').disabled=off.size===defaultOff.length&&defaultOff.every(n=>off.has(n))&&seq.every((n,i)=>n===original[i])
+ strip.replaceChildren(...seq.map((n,i)=>{
+ let b=document.createElement('button'),s=sheet(n)
+ const prefix=n>=55&&n<59&&mode!==LAND?'Aterr. ':''
+ b.append(images[n],prefix+(mode>1&&mode!==5&&mode!==HIT?names[s].trim().match(/[A-C]\d*$/)[0]+' · ':'')+(frameSource(n)-starts[s]+1))
+ images[n].draggable=false
+ const card=document.createElement('div'),toggle=document.createElement('button')
+ card.className='card'+(off.has(n)?' off':'')
+ toggle.className='switch'
+ toggle.textContent=off.has(n)?'Activar':'Apagar'
+ toggle.disabled=!off.has(n)&&active.length===1
+ toggle.title=toggle.disabled?'Deja al menos un cuadro activo':toggle.textContent+' fotograma '+(i+1)
+ toggle.onclick=()=>toggleFrame(n)
+ card.append(b,toggle)
+ b.onpointerdown=e=>{
+  if(e.button!==0||drag)return
+  b.setPointerCapture(e.pointerId)
+  drag={id:e.pointerId,b:card,i,to:i,x:e.clientX,left:strip.scrollLeft,wasPlaying:playing}
+ }
+ b.onclick=e=>{if(!e.detail&&!off.has(n))step(i)}
+ return card
+ }))
+ mark()
+}
+function cancelDrag(){
+ if(!drag)return
+ const d=drag;drag=null
+ for(const b of strip.children){b.style.transform='';b.classList.remove('moving')}
+ if(d.active)pause(d.wasPlaying)
+}
+strip.onpointermove=e=>{
+ const d=drag
+ if(!d||e.pointerId!==d.id)return
+ if(!d.active){
+  if(Math.abs(e.clientX-d.x)<5)return
+  d.active=true;pause(false);if(!off.has(seq[d.i]))step(d.i);d.b.classList.add('moving')
+ }
+ const rect=strip.getBoundingClientRect()
+ if(e.clientX<rect.left+25)strip.scrollLeft-=12
+ if(e.clientX>rect.right-25)strip.scrollLeft+=12
+ const dx=e.clientX-d.x+strip.scrollLeft-d.left
+ const width=d.b.offsetWidth+8
+ d.to=Math.max(0,Math.min(seq.length-1,d.i+Math.round(dx/width)))
+ Array.from(strip.children).forEach((b,j)=>{
+  const shift=j===d.i?dx:j>d.i&&j<=d.to?-width:j<d.i&&j>=d.to?width:0
+  b.style.transform='translateX('+shift+'px)'
+ })
+}
+strip.onpointerup=e=>{
+ const d=drag
+ if(!d||e.pointerId!==d.id)return
+ cancelDrag()
+ if(d.active)move(d.i,d.to)
+ else if(!off.has(seq[d.i]))step(d.i)
+}
+strip.onpointercancel=strip.onlostpointercapture=e=>{if(drag?.id===e.pointerId)cancelDrag()}
+function mark(){
+ Array.from($('strip').children).forEach((b,i)=>b.classList.toggle('active',i===pos))
+ $('count').textContent=(active.indexOf(seq[pos])+1)+' / '+active.length+' activos'
+ $('source').textContent=names[sheet(seq[pos])]+'.png'
+}
+function pause(value){playing=value;$('play').textContent=value?'Ⅱ Pausar':'▶ Reproducir'}
+function step(i){pause(false);time=0;pos=nextEnabled((i+seq.length)%seq.length,i<pos?-1:1);mark()}
+tabs.forEach((b,i)=>b.onclick=()=>select(i))
+$('extend').onchange=()=>select(3)
+$('fps').oninput=()=>speeds[mode]=+$('fps').value
+$('play').onclick=()=>pause(!playing)
+canvas.onclick=()=>testing?leap():pause(!playing)
+const groundButtons=[...document.querySelectorAll('[data-ground]')]
+let testing=false,clips,ground=3,action,elapsed,height,velocity,flight,jumps,world
+const DASH=8,LAND=9,SLIDE=10,HIT=11
+const koFrame=66,koDuration=1,koStarFps=6
+const landingDustDuration=.3
+let landingDustRemaining=0
+const backdrop=$('bg')
+const hasTerrain=()=>backdrop.value==='highlands'
+const terrainLength=1440
+const terrainSeed=Math.floor(Math.random()*2**32)
+const terrainHeights=[0,64,-48,32]
+let terrainSection
+let terrainCamera=0,terrainWideShot=0,jumpBase=0,terrainCheckpoint=0
+function terrainChunk(index){
+ if(terrainSection?.index===index)return terrainSection
+ let random=Math.imul(index^terrainSeed,0x9e3779b1)
+ random=Math.imul(random^(random>>>16),0x85ebca6b)
+ random=(random^(random>>>13))>>>0
+ const entry=terrainHeights[(index%4+4)%4]
+ const exit=terrainHeights[((index+1)%4+4)%4]
+ const hill=entry+94+random%55
+ const rim=entry+18-(random>>>6)%48
+ const gap=770+(random>>>11)%58
+ const wideRavine=(index%5+5)%5===3
+ const farEdge=gap+(wideRavine?413:94)+(random>>>17)%19
+ const farShelf=Math.max(1065,farEdge+52)
+ const farRise=Math.max(1320,farShelf+51)
+ const farHeight=rim-20+(random>>>23)%53
+ return terrainSection={index,start:index*terrainLength,gap,farEdge,slopes:[
+  [[0,entry],[120,entry],[405,hill],[510,hill-10],[700,rim],[gap,rim]],
+  [[farEdge,farHeight],[farShelf,farHeight],[farRise,exit],[terrainLength,exit]]
+ ]}
+}
+function terrainHeight(position,bridge=false){
+ const chunk=terrainChunk(Math.floor(position/terrainLength))
+ const x=position-chunk.start
+ if(x>chunk.gap&&x<chunk.farEdge){
+  if(!bridge)return null
+  const near=chunk.slopes[0].at(-1)[1],far=chunk.slopes[1][0][1]
+  return near+(far-near)*(x-chunk.gap)/(chunk.farEdge-chunk.gap)
+ }
+ const points=chunk.slopes[x<=chunk.gap?0:1]
+ for(let i=1;i<points.length;i++){
+  const [right,top]=points[i]
+  if(x>right)continue
+  const [left,bottom]=points[i-1]
+  return bottom+(top-bottom)*(x-left)/(right-left)
+ }
+ return 0
+}
+function roadElevation(position){return hasTerrain()?terrainHeight(position)??0:0}
+function nearTerrainGap(position,padding){
+ if(!hasTerrain())return false
+ const chunk=terrainChunk(Math.floor(position/terrainLength))
+ return position+padding>chunk.start+chunk.gap&&position-padding<chunk.start+chunk.farEdge
+}
+function hitFrameDuration(frame,fps){
+ return frame===koFrame?koDuration:1/fps
+}
+function hitFrameAt(frames,seconds,fps){
+ for(let i=0;i<frames.length;i++){
+  seconds-=hitFrameDuration(frames[i],fps)
+  if(seconds<0)return i
+ }
+ return frames.length
+}
+const roadSheet=new Image()
+roadSheet.src='assets/obstaculos/rocas-y-naturaleza.png'
+const breakableSheet=new Image()
+breakableSheet.src='assets/obstaculos/ruptura.png'
+const breakFrameDuration=.1
+const breakFrameCount=3
+function breakableFrames(top,height){
+ return [0,543,1086,1629].map(left=>[left,top,543,height])
+}
+function obstacleImage(name){
+ const image=new Image()
+ image.src='assets/obstaculos/'+name+'.png'
+ return image
+}
+const terrainDestruction=()=>backdrop.value==='paper'||hasTerrain()
+const cerroDebrisSheet=obstacleImage('fragmentos-cerro')
+// P01 stickers packed in 132 px cells. Each crop keeps its own alpha and proportions.
+const cerroDebrisCrops=[67,63,82,93,91,89,81,83,95,99,81,98,80,73,75,59,67,66]
+ .map((height,i)=>[2+i%6*132,2+Math.floor(i/6)*132,128,height])
+const cerroDebrisBlurPad=18
+const cerroDebrisBlur=new Map()
+cerroDebrisSheet.addEventListener('load',()=>{
+ // Cache soft silhouettes so the burst uses plain drawImage calls on each frame.
+ for(const crop of cerroDebrisCrops.slice(0,12)){
+  const [, ,width,height]=crop
+  const layer=document.createElement('canvas')
+  layer.width=width+2*cerroDebrisBlurPad
+  layer.height=height+2*cerroDebrisBlurPad
+  const ctx=layer.getContext('2d')
+  ctx.filter='blur(6px)'
+  ctx.drawImage(cerroDebrisSheet,...crop,cerroDebrisBlurPad,cerroDebrisBlurPad,width,height)
+  cerroDebrisBlur.set(crop,layer)
+ }
+})
+const roadStickers=[
+ {at:450,crop:[150,119,456,237],width:99,halfHitbox:32,clearance:36},
+ {at:1080,image:obstacleImage('roca'),width:144,halfHitbox:34,clearance:66},
+ {at:1740,image:breakableSheet,breakFrames:breakableFrames(0,325),material:'wood',footOffsets:[0,0,0,3],width:148,halfHitbox:42,clearance:62},
+ {at:2410,back:obstacleImage('arco-detras'),front:obstacleImage('arco-delante'),width:288,halfHitbox:37,clearance:122},
+ {at:3070,crop:[745,55,613,301],width:131,halfHitbox:42,clearance:48},
+ {at:3730,image:obstacleImage('valla'),width:155,halfHitbox:42,clearance:58},
+ {at:4390,image:breakableSheet,breakFrames:breakableFrames(377,306),material:'stone',footOffsets:[0,4,6,9],width:154,halfHitbox:44,clearance:72},
+ {at:5050,back:obstacleImage('tronco-detras'),front:obstacleImage('tronco-delante'),width:306,halfHitbox:43,clearance:106},
+ {at:5710,crop:[1440,0,678,382],width:138,halfHitbox:44,clearance:62},
+ {at:6370,crop:[0,382,766,315],width:144,halfHitbox:46,clearance:41},
+ {at:7030,crop:[774,351,593,346],width:124,halfHitbox:40,clearance:52}
+]
+const roadLoop=7280,runnerHalfHitbox=14
+const rewardSheet=new Image()
+rewardSheet.src='assets/premios/premios.png'
+// Coordinates use a 900 × 300 reference grid for the sticker sheet.
+const roadRewards=[
+ {kind:'hueso',at:260,center:29,width:55,crop:[105,3,228,152],mask:new Path2D('M0 0 H228 V139 H111 V152 H0 Z')},
+ {kind:'galleta',at:780,center:29,width:45,crop:[361,1,163,153]},
+ {kind:'pelota',at:2070,center:29,width:51,crop:[570,3,204,150]},
+ {kind:'estrella',at:3380,center:103,width:51,crop:[122,146,198,149],mask:new Path2D('M0 12 H97 V0 H198 V149 H0 Z')},
+ {kind:'corazon',at:4730,center:29,width:51,crop:[352,153,197,146]},
+ {kind:'huella',at:6680,center:97,width:50,crop:[563,151,198,149]}
+]
+const rewardInventory=new Map()
+const collectedRoadRewards=new Set()
+let rewardTotal=0
+function* rewardsAlongRoad(from,to){
+ if(hasTerrain())return
+ for(let lap=Math.max(0,Math.floor(from/roadLoop));lap<=Math.floor(to/roadLoop);lap++){
+  for(const reward of roadRewards){
+   const position=lap*roadLoop+reward.at
+   if(position>=from&&position<=to)yield {position,reward}
+  }
+ }
+}
+function collectRoadRewards(previous,next,startHeight,endHeight){
+ if(!rewardSheet.naturalWidth)return
+ const reach=36
+ const bodyHeight=action===SLIDE?34:66
+ for(const {position,reward} of rewardsAlongRoad(previous-reach,next+reach)){
+  if(collectedRoadRewards.has(position))continue
+  const span=next-previous
+  const elevation=roadElevation(position)
+  const heightAt=point=>(span?startHeight+(endHeight-startHeight)*(point-previous)/span:endHeight)-elevation
+  const entryHeight=heightAt(Math.max(previous,position-reach))
+  const exitHeight=heightAt(Math.min(next,position+reach))
+  const bottom=Math.min(entryHeight,exitHeight)
+  const top=Math.max(entryHeight,exitHeight)+bodyHeight
+  const {crop}=reward
+  const radius=reward.width*crop[3]/crop[2]*.35
+  if(bottom>reward.center+radius||top<reward.center-radius)continue
+  collectedRoadRewards.add(position)
+  rewardInventory.set(reward.kind,(rewardInventory.get(reward.kind)??0)+1)
+  $('rewardCount').value=++rewardTotal
+ }
+ for(const position of collectedRoadRewards){
+  if(position<next-2*roadLoop)collectedRoadRewards.delete(position)
+ }
+}
+const brokenRoadObstacles=new Map()
+const destructionPhases={fracture:.05,burst:.13,spread:.28,fade:.5,end:.85}
+const destructionFlashDuration=.150
+const destructionShakeDuration=.180
+const destructionImpacts=[]
+const destructionParticles=[]
+const destructionPool=[]
+const destructionParticleLimit=160
+const destructionMaterials={
+ wood:{first:0,velocity:[115,415],rise:[95,265],gravity:550,spin:16,drag:1.5,bounce:.24},
+ stone:{first:6,velocity:[65,300],rise:[105,290],gravity:940,spin:7,drag:1.9,bounce:.36},
+ leaf:{first:12,velocity:[90,265],rise:[70,155],gravity:95,spin:5,drag:2.1,bounce:0},
+ dust:{first:15,velocity:[42,110],rise:[10,30],gravity:-12,spin:.45,drag:2.8,bounce:0},
+ ice:{sheet:'P02',first:0,count:6,velocity:[115,470],rise:[125,305],gravity:620,spin:16,drag:1.4,bounce:.32},
+ snowRock:{sheet:'P02',first:6,count:6,velocity:[65,305],rise:[105,280],gravity:990,spin:6,drag:1.8,bounce:.37},
+ snowWood:{sheet:'P02',first:12,count:3,velocity:[125,445],rise:[100,265],gravity:560,spin:17,drag:1.5,bounce:.23},
+ snowDust:{sheet:'P02',first:15,velocity:[42,115],rise:[18,48],gravity:-20,spin:.4,drag:2.7,bounce:0},
+ iceSpark:{sheet:'CN12',first:3,velocity:[95,300],rise:[165,270],gravity:520,spin:9,drag:1.8,bounce:0}
+}
+let destructionShakeAt=-Infinity
+function destructionRandom(min,max){return min+(max-min)*Math.random()}
+function destructionEase(progress){
+ const t=Math.max(0,Math.min(1,progress))
+ return t*t*(3-2*t)
+}
+function startDestructionImpact(position,sticker,contactX,contactY,startedAt){
+ const impact={position,sticker,contactX,contactY,startedAt,emission:0,elevation:roadElevation(position)}
+ destructionImpacts.push(impact)
+ destructionShakeAt=startedAt
+ return impact
+}
+function advanceDestructionParticle(particle,dt){
+ particle.age+=dt
+ if(particle.age>=particle.life)return
+ // Short steps keep rolling and small bounces stable after a dropped frame.
+ const steps=Math.max(1,Math.ceil(dt*120))
+ const step=dt/steps
+ const resistance=Math.exp(-particle.drag*step)
+ for(let i=0;i<steps;i++){
+  particle.vx*=resistance
+  particle.vy=(particle.vy-particle.gravity*step)*resistance
+  particle.x+=particle.vx*step
+  particle.y+=particle.vy*step
+  particle.angle+=particle.spin*step
+  const surface=particle.snow?terrainHeight(particle.x):0
+  const floor=surface===null?-Infinity:particle.floor+surface
+  if(particle.y<floor&&particle.vy<0){
+   particle.y=floor
+   particle.vy=particle.vy<-42?-particle.vy*particle.bounce:0
+   particle.vx*=particle.vy?.65:Math.exp(-8*step)
+   particle.spin*=Math.exp(-8*step)
+  }
+ }
+}
+function emitDestructionParticle(impact,material,delay,{variant,width,small=false,opacity,growth=0,approach=0,kick=1}){
+ if(destructionParticles.length>=destructionParticleLimit)return
+ const settings=destructionMaterials[material]
+ const dust=material==='dust'||material==='snowDust'
+ const snow=impact.sticker.snow
+ const crops=settings.sheet?snowCrops[settings.sheet]:cerroDebrisCrops
+ const floor=width*(dust?.13:.17)
+ const particle=destructionPool.pop()??{}
+ Object.assign(particle,{
+  material,crop:crops[settings.first+variant],width,floor,opacity,growth,approach,snow,dust,
+  sheet:settings.sheet?snowImages[settings.sheet]:cerroDebrisSheet,
+  nearDrift:approach?kick*145:0,
+  x:impact.contactX+destructionRandom(-5,12),y:impact.elevation+Math.max(floor,impact.contactY+destructionRandom(-6,8)),
+  vx:destructionRandom(...settings.velocity)*(small?.75:1)*(approach?kick:Math.random()<.12?-.35:1),
+  vy:destructionRandom(...settings.rise),gravity:settings.gravity,
+  angle:destructionRandom(dust?-.16:-.65,dust?.16:.65),
+  spin:destructionRandom(-settings.spin,settings.spin),phase:destructionRandom(0,Math.PI*2),
+  drag:settings.drag,bounce:small?settings.bounce:settings.bounce*.65,
+  age:0,fadeAt:approach?approach*.72:destructionPhases.fade-delay,
+  life:approach||destructionRandom(.76,destructionPhases.end)-delay
+ })
+ advanceDestructionParticle(particle,Math.max(0,trialTime-impact.startedAt-delay))
+ destructionParticles.push(particle)
+}
+function emitDestructionPhase(impact,phase,delay){
+ const material=impact.sticker.material
+ const snow=impact.sticker.snow
+ const wood=material==='wood'||material==='snowWood'
+ const variants=destructionMaterials[material].count??6
+ const dust=(variant,width,opacity)=>emitDestructionParticle(impact,snow?'snowDust':'dust',delay,{variant,width,opacity,growth:1.1})
+ if(phase===0){
+  for(let i=0;i<3;i++)emitDestructionParticle(impact,material,delay,{
+   variant:(i+3)%variants,width:i===0?destructionRandom(22,30):destructionRandom(13,22),
+   small:true,opacity:1,approach:!snow&&i===0?.28:0
+  })
+  dust(2,wood?39:48,wood?.67:.81)
+ }else if(phase===1){
+  const count=Math.floor(destructionRandom(8,15))
+  const first=Math.floor(destructionRandom(0,variants))
+  for(let i=0;i<count;i++){
+   const small=i>=6
+   const approach=!snow&&i<(wood?3:2)?destructionRandom(.24,.36):0
+   const width=small?destructionRandom(13,26):destructionRandom(29,49)
+   emitDestructionParticle(impact,material,delay,{
+    variant:(first+i)%variants,width,small,opacity:1,approach,kick:i===0?-.48:1.1
+   })
+  }
+  if(material==='wood'){
+   for(let variant=0;variant<3;variant++)emitDestructionParticle(impact,'leaf',delay,{
+    variant,width:destructionRandom(15,29),opacity:1
+   })
+  }
+  if(material==='ice'){
+   for(let i=0;i<5;i++)emitDestructionParticle(impact,'iceSpark',delay,{
+    variant:i%3,width:destructionRandom(6,15),opacity:.9
+   })
+  }
+  dust(0,wood?57:73,wood?.74:.87)
+ }else dust(1,wood?44:62,wood?.62:.78)
+}
+const destructionEmissions=[0,destructionPhases.burst,.21]
+function updateDestruction(dt){
+ for(let i=destructionParticles.length-1;i>=0;i--){
+  const particle=destructionParticles[i]
+  advanceDestructionParticle(particle,dt)
+  if(particle.age>=particle.life){
+   destructionPool.push(particle)
+   destructionParticles.splice(i,1)
+  }
+ }
+ for(let i=destructionImpacts.length-1;i>=0;i--){
+  const impact=destructionImpacts[i]
+  const age=trialTime-impact.startedAt
+  while(impact.emission<destructionEmissions.length&&age>=destructionEmissions[impact.emission]){
+   emitDestructionPhase(impact,impact.emission,destructionEmissions[impact.emission])
+   impact.emission++
+  }
+  if(impact.emission===destructionEmissions.length)destructionImpacts.splice(i,1)
+ }
+}
+function resetDestruction(){
+ destructionPool.push(...destructionParticles)
+ destructionParticles.length=destructionImpacts.length=0
+ destructionShakeAt=-Infinity
+}
+let trialTime=0
+let testRock=null,lastHitObstacle=-1,impactHeight=0
+let impactObstacle=null,hitRecoil=0
+function* roadObstacles(from,to){
+ if(hasTerrain()){
+  yield* snowObstaclesAlong(from,to)
+  return
+ }
+ for(let lap=Math.max(0,Math.floor(from/roadLoop));lap<=Math.floor(to/roadLoop);lap++){
+  for(const sticker of roadStickers){
+   const position=lap*roadLoop+sticker.at
+   if(position>=from&&position<=to&&!nearTerrainGap(position,sticker.width/2+95))yield {position,sticker}
+  }
+ }
+}
+function obstacleAt(previous,next,startHeight,endHeight,slideUntil,dashUntil=-Infinity,dt=0,dashSeconds=0){
+ if(!$('roadProps').checked)return
+ const candidates=[...roadObstacles(previous-90,next+90)]
+ if(testRock!==null)candidates.push({position:testRock,sticker:hasTerrain()?snowLow[0]:roadStickers[0]})
+ for(const obstacle of candidates){
+  const {position,sticker}=obstacle
+  if(position===lastHitObstacle||brokenRoadObstacles.has(position))continue
+  const reach=sticker.halfHitbox+runnerHalfHitbox
+  // Sliding clears a low passage. Test the remaining part of the sweep against its top.
+  const gate=isRoadGate(sticker)
+  const entry=Math.max(previous,position-reach,gate?slideUntil:-Infinity)
+  const exit=Math.min(next,position+reach)
+  if(entry>exit||(gate&&exit<=slideUntil))continue
+  const span=next-previous
+  const elevation=roadElevation(position)
+  const heightAt=point=>(span?startHeight+(endHeight-startHeight)*(point-previous)/span:endHeight)-elevation
+  const dashExit=Math.min(exit,dashUntil)
+  if(sticker.material&&terrainDestruction()&&dashSeconds>0){
+   // A partial Dash frame covers two different speeds. Compute the contact within the boosted sweep.
+   const dashSpan=dashUntil-previous
+   const dashHeight=point=>startHeight+(endHeight-startHeight)*(point-previous)*dashSeconds/(dashSpan*dt)-elevation
+   if(dashSpan>0&&dashExit>=entry){
+    const entryHeight=dashHeight(entry),exitHeight=dashHeight(dashExit)
+    if(Math.min(entryHeight,exitHeight)<sticker.clearance){
+     const fraction=entryHeight<sticker.clearance?0:(entryHeight-sticker.clearance)/(entryHeight-exitHeight)
+     const contact=entry+(dashExit-entry)*fraction
+     const startedAt=trialTime-dt+(contact-previous)/dashSpan*dashSeconds
+     const contactX=Math.min(position+sticker.halfHitbox,contact+runnerHalfHitbox)
+     const contactY=Math.min(sticker.clearance,Math.max(8,dashHeight(contact)+18))
+     const impact=startDestructionImpact(position,sticker,contactX,contactY,startedAt)
+     brokenRoadObstacles.set(position,{startedAt,impact})
+     continue
+    }
+   }
+   if(exit<=dashUntil)continue
+   const entryAfterDash=Math.max(entry,dashUntil)
+   const afterDashHeight=point=>endHeight-(endHeight-startHeight)*(next-point)*(dt-dashSeconds)/((next-dashUntil)*dt)-elevation
+   if(Math.min(afterDashHeight(entryAfterDash),afterDashHeight(exit))<sticker.clearance)return obstacle
+   continue
+  }
+  if(Math.min(heightAt(entry),heightAt(exit))>=sticker.clearance)continue
+  if(sticker.breakFrames&&dashExit>=entry&&Math.min(heightAt(entry),heightAt(dashExit))<sticker.clearance){
+   brokenRoadObstacles.set(position,{startedAt:trialTime})
+   continue
+  }
+  return obstacle
+ }
+}
+$('roadProps').onchange=()=>{
+ testRock=null
+ $('rock').disabled=!$('roadProps').checked
+}
+function hit(obstacle=null){
+ if(!testing||action===HIT)return
+ if(hasTerrain()&&height<(terrainHeight(world)??Infinity))return
+ dashTime=null
+ landingDustRemaining=0
+ impactObstacle=obstacle
+ impactHeight=height
+ jumps=velocity=0
+ startAction(HIT)
+}
+function spawnRock(){
+ if(!testing||!$('roadProps').checked||action===HIT||(testRock!==null&&testRock!==lastHitObstacle&&testRock>=world-55))return
+ if(ground<2)setGround(3)
+ let position=world+460
+ while(nearTerrainGap(position,150))position+=40
+ testRock=position
+}
+$('hit').onclick=()=>hit()
+$('rock').onclick=spawnRock
+const slideBoostRatio=.5
+function slide(){
+ if(!testing||action===HIT||jumps||action===SLIDE||dashTime!==null)return
+ startAction(SLIDE)
+}
+$('slide').onclick=slide
+let airFrames,landingFrames
+let dashTime=null
+function dash(){
+ if(!testing||action===HIT||dashTime!==null)return
+ if(action===SLIDE)startAction(ground)
+ dashTime=0
+}
+$('dash').onclick=dash
+function startAction(m){
+ action=m
+ elapsed=0
+}
+function setGround(m){
+ ground=m
+ groundButtons.forEach(b=>{
+  const selected=+b.dataset.ground===m
+  b.classList.toggle('on',selected)
+  b.setAttribute('aria-pressed',selected)
+ })
+ if(!jumps&&action!==HIT)startAction(m)
+}
+groundButtons.forEach(b=>b.onclick=()=>setGround(+b.dataset.ground))
+function switchView(on){
+ if(testing===on)return
+ cancelDrag()
+ testing=on
+ $('slideControl').hidden=!on&&mode!==SLIDE
+ $('fxControl').hidden=!on&&mode!==DASH
+ dashTime=null
+ landingDustRemaining=0
+ document.querySelector('main').classList.toggle('testing',on)
+ $('trial').hidden=$('state').hidden=!on
+ for(const b of [$('viewer'),$('test')]){
+  const selected=(b.id==='test')===on
+  b.classList.toggle('on',selected)
+  b.setAttribute('aria-pressed',selected)
+ }
+ if(!on)return
+ clips=tabs.map((_,m)=>{
+  const {seq,off}=loadClip(m)
+  return seq.filter(n=>!off.has(n))
+ })
+ skyElapsed=0
+ resetTrial()
+}
+function resetTrial(){
+ testRock=null
+ dashTime=null
+ landingDustRemaining=0
+ lastHitObstacle=-1
+ impactObstacle=null
+ hitRecoil=0
+ trialTime=0
+ terrainCamera=terrainWideShot=jumpBase=terrainCheckpoint=0
+ brokenRoadObstacles.clear()
+ resetDestruction()
+ rewardInventory.clear()
+ collectedRoadRewards.clear()
+ rewardTotal=0
+ $('rewardCount').value=rewardTotal
+ airFrames=landingFrames=null
+ action=null
+ jumps=height=velocity=world=0
+ setGround(ground)
+}
+$('viewer').onclick=()=>switchView(false)
+$('test').onclick=()=>switchView(true)
+const gravity=1000
+function jumpScale(){return .209*Number($('jumpSize').value)/100}
+$('jumpSize').oninput=()=>{
+ $('jumpPercent').value=$('jumpSize').value+'%'
+}
+function leap(){
+ if(!testing||action===HIT||jumps===2)return
+ dashTime=null
+ landingDustRemaining=0
+ if(!jumps)jumpBase=height
+ startAir(++jumps===1?+$('variant').value:7)
+ const rise=hasTerrain()?height-jumpBase:height
+ // Limit the second apex relative to the takeoff platform.
+ velocity=Math.sqrt(2*gravity*(jumps===1?100:Math.max(0,156-rise)))
+ flight=(velocity+Math.sqrt(velocity**2+2*gravity*Math.max(0,rise)))/gravity
+}
+function startAir(clip){
+ startAction(clip)
+ const split=airCount(clips[action])
+ airFrames=clips[action].slice(0,split)
+ landingFrames=clips[action].slice(split)
+}
+$('leap').onclick=leap
+let terrainSelected=hasTerrain()
+$('rewardCount').parentElement.hidden=terrainSelected
+$('snowLayerControl').hidden=!terrainSelected
+for(const [layer,title] of Object.entries(snowLayerLabels)){
+ const label=document.createElement('label')
+ const input=document.createElement('input')
+ input.type='checkbox'
+ input.checked=snowLayers[layer]
+ input.dataset.snowLayer=layer
+ input.onchange=()=>{snowLayers[layer]=input.checked}
+ label.append(input,title)
+ $('snowLayerOptions').append(label)
+}
+$('variant').onchange=()=>{if(testing)$('variant').blur()}
+backdrop.onchange=()=>{
+ const selected=hasTerrain()
+ $('rewardCount').parentElement.hidden=selected
+ $('snowLayerControl').hidden=!selected
+ if(selected!==terrainSelected){
+  terrainSelected=selected
+  terrainCamera=terrainWideShot=0
+  if(testing)resetTrial()
+ }
+ if(testing)backdrop.blur()
+}
+function moveOnTerrain(previous,dt){
+ const distance=world-previous
+ const steps=Math.max(1,Math.ceil(Math.max(distance/8,dt*120)))
+ const step=dt/steps
+ let landed=false
+ let previousFloor=terrainHeight(previous)
+ for(let i=1;i<=steps;i++){
+  const position=previous+distance*i/steps
+  const floor=terrainHeight(position)
+  const approachFloor=previousFloor??floor
+  previousFloor=floor
+  if(floor===null){
+   const chunk=terrainChunk(Math.floor(position/terrainLength))
+   terrainCheckpoint=chunk.start+chunk.gap-205
+  }
+  if(!jumps){
+   if(floor!==null){height=floor;continue}
+   jumps=1
+   jumpBase=height
+   flight=.45
+   landingDustRemaining=0
+   startAir(+$('variant').value)
+  }
+  const feet=height
+  height+=velocity*step-gravity*step*step/2
+  velocity-=gravity*step
+  if(floor!==null&&feet>=approachFloor&&height<=floor){
+   height=floor
+   jumps=velocity=0
+   startAction(landingFrames.length?LAND:ground)
+   landed=true
+  }
+ }
+ return landed
+}
+function trialFrame(dt){
+ elapsed+=dt
+ trialTime+=dt
+ landingDustRemaining=Math.max(0,landingDustRemaining-dt)
+ const startHeight=height
+ const terrain=hasTerrain()
+ let landing=landingFrames||clips[LAND]
+ // Start the first active landing pose during descent, keeping every jump frame.
+ const lead=landing.length>1?Math.min(.08,1/speeds[LAND]):0
+ const approaching=!terrain&&jumps>0&&elapsed>=flight-lead&&elapsed<flight
+
+ let landed=false
+ if(jumps&&!terrain){
+  height+=velocity*dt-gravity*dt*dt/2
+  velocity-=gravity*dt
+  if(elapsed>=flight){
+   landed=true
+   jumps=height=0
+   startAction(landing.length?LAND:ground)
+   if(lead)elapsed=1/speeds[LAND]
+  }
+ }
+ if(action===LAND&&elapsed*speeds[LAND]>=landing.length)startAction(ground)
+ const slideDuration=clips[SLIDE].length/speeds[SLIDE]
+ const slideBoost=action===SLIDE?Math.min(dt,Math.max(0,slideDuration-(elapsed-dt))):0
+ if(action===SLIDE&&elapsed>=slideDuration)startAction(ground)
+ const speed=(ground===3?39:ground===2||ground===5?20:0)*speeds[ground]
+ // Keep jump physics running underneath the one-shot dash.
+ const duration=clips[DASH].length/speeds[DASH]
+ const boost=dashTime===null?slideBoost*slideBoostRatio:Math.min(dt,duration-dashTime)
+ const advance=action===HIT?0:speed*dt+boost*850
+ if(action!==HIT){
+  const previous=world
+  world+=advance
+  if(terrain){
+   landed=moveOnTerrain(previous,dt)
+   landing=landingFrames||clips[LAND]
+   if(height<terrainHeight(world,true)-240){
+    world=terrainCheckpoint
+    height=terrainHeight(world)
+    jumps=velocity=0
+    dashTime=testRock=null
+    lastHitObstacle=-1
+    terrainCamera=height
+    landingDustRemaining=0
+    landed=false
+    startAction(ground)
+   }
+  }
+  for(const position of brokenRoadObstacles.keys()){
+   if(position<world-2*roadLoop)brokenRoadObstacles.delete(position)
+  }
+  if(landed)landingDustRemaining=landingDustDuration
+  const slideUntil=slideBoost>0?world-speed*(dt-slideBoost):-Infinity
+  const dashUntil=dashTime!==null&&boost>0?world-speed*(dt-boost):-Infinity
+  if(world>=previous&&(!terrain||height>=(terrainHeight(world)??Infinity))){
+   const obstacle=obstacleAt(previous,world,startHeight,height,slideUntil,dashUntil,dt,dashTime===null?0:boost)
+   if(obstacle){
+    lastHitObstacle=obstacle.position
+    hit(obstacle)
+   }else collectRoadRewards(previous,world,startHeight,height)
+  }
+ }
+ updateDestruction(dt)
+ let hitIndex
+ if(action===HIT){
+  hitIndex=hitFrameAt(clips[HIT],elapsed,speeds[HIT])
+  const progress=Math.min(1,elapsed*speeds[HIT]/2)
+  const floor=roadElevation(world)
+  height=floor+(impactHeight-floor)*Math.max(0,1-4*progress*progress)
+  if(hitIndex===clips[HIT].length)startAction(ground)
+ }
+ if(dashTime!==null){
+  dashTime+=dt
+  if(dashTime>=duration)dashTime=null
+ }
+ const visible=dashTime!==null?DASH:approaching&&jumps?LAND:action
+ const frames=visible===LAND?landing:visible===DASH?clips[DASH]:jumps?airFrames:clips[visible]
+ let i
+ if(visible===DASH)i=Math.min(frames.length-1,Math.floor(dashTime*speeds[DASH]))
+ else if(visible===HIT)i=hitIndex
+ else if(visible===LAND)i=jumps?0:Math.floor(elapsed*speeds[LAND])
+ else if(jumps)i=Math.min(frames.length-1,Math.floor(elapsed/Math.max(.01,flight-lead)*frames.length))
+ else i=Math.floor(elapsed*speeds[action])%frames.length
+ const label=tabs[visible].textContent+' \u00b7 '+(i+1)+' / '+frames.length
+ if($('state').textContent!==label)$('state').textContent=label
+ const hint=['Saltar','Doble salto','En el aire'][jumps]
+ if($('leap').textContent!==hint)$('leap').textContent=hint
+ return frames[i]
+}
+$('prev').onclick=()=>step(pos-1)
+$('next').onclick=()=>step(pos+1)
+document.onkeydown=e=>{
+ if(e.target.matches('input[type=number],textarea'))return
+ if(e.target.matches('#fxControl input')&&[' ','ArrowUp','ArrowLeft','ArrowRight'].includes(e.key))return
+ if(testing){
+  if(e.ctrlKey||e.altKey||e.metaKey)return
+  if(['c','r'].includes(e.key.toLowerCase())){
+   e.preventDefault()
+   if(!e.repeat)(e.key.toLowerCase()==='c'?hit:spawnRock)()
+  }else if((e.key.toLowerCase()==='s'||e.key==='ArrowDown')&&!e.target.matches('select,input[type=range]')){
+   e.preventDefault()
+   if(!e.repeat)slide()
+  }else if(e.key.toLowerCase()==='d'){
+   e.preventDefault()
+   if(!e.repeat)dash()
+  }else if(/^[1-5]$/.test(e.key)){
+   if(!e.repeat)groundButtons[+e.key-1].click()
+  }else if([' ','ArrowUp'].includes(e.key)&&!e.target.matches('select')){
+   e.preventDefault()
+   if(!e.repeat)leap()
+  }
+  return
+ }
+ if(drag||e.key===' '&&e.target.matches('button'))return
+ if(e.altKey&&['ArrowLeft','ArrowRight'].includes(e.key)){
+  e.preventDefault();pause(false);move(pos,pos+(e.key==='ArrowLeft'?-1:1));return
+ }
+ if(e.target.matches('select,input')||![' ','ArrowLeft','ArrowRight'].includes(e.key))return
+ e.preventDefault();if(e.key===' ')pause(!playing);else step(pos+(e.key==='ArrowLeft'?-1:1))
+}
+function oval(x,y,w,h,color){c.fillStyle=color;c.beginPath();c.ellipse(x,y,w,h,0,0,7);c.fill()}
+function poly(color,...p){c.fillStyle=color;c.beginPath();for(let i=0;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);c.fill()}
+const valley={}
+const valleyImages='01 02 03 04 05 05B 05C 05D 06 07'.split(' ').map(id=>{
+ const img=new Image()
+ const revision=id==='03'?'?v=cordillera-2':id==='05'?'?v=arboleda-completa-1':
+  ['05B','05C','05D','06','07'].includes(id)?'?v=sin-borde-1':''
+ img.src='assets/fondos/fondo-'+id.toLowerCase()+'.png'+revision
+ valley[id]=img
+ return img
+})
+const [daySky,nightSky,sun,moon]=['assets/fondos/cielo-dia.png','assets/fondos/cielo-noche.png','assets/fondos/sol.png','assets/fondos/luna.png'].map(src=>{
+ const image=new Image()
+ image.src=src
+ return image
+})
+const defaultSkyTiming={day:60,night:60}
+const skyTimingKey='leia.sky.timing'
+const skyDurationValid=value=>Number.isSafeInteger(value)&&value>=1
+let skyTiming={...defaultSkyTiming}
+try{
+ const saved=JSON.parse(localStorage.getItem(skyTimingKey))
+ for(const phase of ['day','night']){
+  if(skyDurationValid(saved?.[phase]))skyTiming[phase]=saved[phase]
+ }
+}catch{}
+const daySeconds=$('daySeconds'),nightSeconds=$('nightSeconds')
+function showSkyTiming(){
+ daySeconds.value=skyTiming.day
+ nightSeconds.value=skyTiming.night
+}
+function updateSkyTiming(day,night){
+ const current=skyPhase(skyElapsed)
+ skyTiming={day,night}
+ skyElapsed=current.night?day+current.progress*night:current.progress*day
+ showSkyTiming()
+ try{localStorage.setItem(skyTimingKey,JSON.stringify(skyTiming))}catch{}
+}
+daySeconds.onchange=nightSeconds.onchange=()=>updateSkyTiming(
+ skyDurationValid(daySeconds.valueAsNumber)?daySeconds.valueAsNumber:skyTiming.day,
+ skyDurationValid(nightSeconds.valueAsNumber)?nightSeconds.valueAsNumber:skyTiming.night
+)
+$('skyReset').onclick=()=>updateSkyTiming(defaultSkyTiming.day,defaultSkyTiming.night)
+showSkyTiming()
+function skyPhase(seconds){
+ const cycle=seconds%(skyTiming.day+skyTiming.night)
+ const night=cycle>=skyTiming.day
+ const duration=night?skyTiming.night:skyTiming.day
+ const elapsed=night?cycle-skyTiming.day:cycle
+ const transition=Math.min(6,duration*.2)
+ const blend=Math.max(0,(elapsed-(duration-transition))/transition)
+ const eased=blend*blend*(3-2*blend)
+ return {night,progress:elapsed/duration,nightBlend:night?1-eased:eased}
+}
+function drawSky(w,{night,progress,nightBlend}){
+ function cover(image){
+  const scale=Math.max(w/image.naturalWidth,400/image.naturalHeight)
+  const width=image.naturalWidth*scale,height=image.naturalHeight*scale
+  c.drawImage(image,(w-width)/2,(400-height)/2,width,height)
+ }
+ if(daySky.naturalWidth)cover(daySky)
+ else if(valley['01'].naturalWidth)cover(valley['01'])
+ else{
+  c.fillStyle='#bde1de'
+  c.fillRect(0,0,w,400)
+ }
+ if(nightBlend>0){
+  c.save()
+  c.globalAlpha=nightBlend
+  if(nightSky.naturalWidth)cover(nightSky)
+  else{
+   c.fillStyle='#153361'
+   c.fillRect(0,0,w,400)
+  }
+  c.restore()
+ }
+ const body=night?moon:sun
+ if(!body.naturalWidth)return
+ const width=Math.min(108,w*.23)
+ const height=width*body.naturalHeight/body.naturalWidth
+ const x=w*(.11+.78*progress)
+ const y=258-202*Math.sin(Math.PI*progress)
+ c.drawImage(body,x-width/2,y-height/2,width,height)
+}
+function drawMoonlight(w,nightBlend){
+ if(!nightBlend)return
+ c.save()
+ c.globalCompositeOperation='multiply'
+ c.globalAlpha=nightBlend
+ c.fillStyle='#9eb8e6'
+ c.fillRect(0,0,w,400)
+ c.restore()
+}
+// Source coordinates use a 450 × 150 grid.
+function paperScene(w,x,skySeconds=0){
+ const unit=724/150
+ function piece(id,u,v,sw,sh,left,top,width,height=width*sh/sw){
+  if(left>w||left+width<0)return
+  c.drawImage(valley[id],u*unit,v*unit,sw*unit,sh*unit,left,top,width,height)
+ }
+ // Alternate the cut edges to match contours at every join.
+ function ribbon(id,offset,width,y,height,inset,top=0,bottom=150){
+  const first=Math.floor(offset/width)
+  for(let i=first;i*width-offset<w;i++){
+   c.save()
+   c.translate(i*width-offset+(i%2?width:0),y)
+   if(i%2)c.scale(-1,1)
+   piece(id,inset,top,450-2*inset,bottom-top,-.5,0,width+1,height)
+   c.restore()
+  }
+ }
+ const phase=skyPhase(skySeconds)
+ drawSky(w,phase)
+ c.save()
+ c.globalAlpha=1-.42*phase.nightBlend
+ for(let left=-(x*.035%1100);left<w;left+=1100)
+  piece('02',0,0,450,65,left,4,922,133)
+ c.restore()
+ ribbon('03',x*.115,1410,-54,551,2)
+ ribbon('04',x*.26+80,1340,-35,500,6)
+ const groveSheet=valley['05']
+ const groveWidth=1120
+ const groveHeight=groveWidth*groveSheet.naturalHeight/groveSheet.naturalWidth
+ const groveOffset=x*.58
+ const firstGrove=Math.floor(groveOffset/groveWidth)
+ for(let i=firstGrove;i*groveWidth-groveOffset<w;i++){
+  const left=i*groveWidth-groveOffset
+  const mirrored=i%2!==0
+  c.save()
+  c.translate(left+(mirrored?groveWidth:0),4)
+  if(mirrored)c.scale(-1,1)
+  c.drawImage(groveSheet,0,0,groveWidth,groveHeight)
+  c.restore()
+ }
+ for(let i=firstGrove-1;i*groveWidth-groveOffset<w+12;i++){
+  if(i%2!==0)shrubs(i*groveWidth-groveOffset,301)
+ }
+ function shrubs(start,base){
+  for(let i=0;i<3;i++)piece('05B',18,[44,80.3,116.2][i],414,[36,35.9,31][i],start+i*375-12,base-40,405,40)
+ }
+ // Bury the transparent margins behind the grass, even between tufts.
+ function roadside(id,u,v,sw,sh,left,width,base=292){
+  const height=width*sh/sw
+  piece(id,u,v,sw,sh,left,base-height,width,height)
+ }
+ function props(offset,base){
+  for(let left=-(offset%1580);left<w;left+=1580){
+   roadside('05C',0,79,144,69,left+614,116,base)
+   roadside('05D',161,0,144,72,left+1210,114,base)
+   roadside('05D',3,0,155,71.4,left+1430,96,base)
+  }
+ }
+ for(let left=-(x*.82%1580);left<w;left+=1580){
+  roadside('07',210,24,74,56,left+138,61)
+  roadside('07',359,11,74,70,left+752,48)
+ }
+ props(x*.82,292)
+ c.fillStyle='#668323'
+ c.fillRect(0,296,w,104)
+ ribbon('06',x,1290,222,189,10,64,120)
+ // The near bank stays below Leia's paws.
+ for(let left=-(x*1.13%1160)-1160;left<w+44;left+=1160){
+  for(let i=0;i<4;i++){
+   const dx=left+i*290
+   piece('07',336,81,114,49,dx-44,354,205)
+   piece('07',242,92,94,38,dx+98,358,194)
+   if(i!==1)piece('07',122,89,68.6,41,dx+46,345+i%3*8,114)
+  }
+  piece('07',0,23,127,56,left+150,359,153)
+  piece('07',0,84,122,46,left+397,345,164)
+  piece('07',127,39,82,42,left+782,369,108)
+ }
+ return phase.nightBlend
+}
+function scene(w,x,skySeconds=0){
+ const bg=$('bg').value
+ if(bg==='paper'&&valleyImages.every(img=>img.complete&&img.naturalWidth))return paperScene(w,x,skySeconds)
+ if(bg==='grid'||bg==='dark'){
+  c.fillStyle=bg==='grid'?'#e7e8e5':'#253342'
+  c.fillRect(0,0,w,400)
+  if(bg==='grid'){
+   c.fillStyle='#cdd2ce'
+   for(let i=0;i<w;i+=25)for(let j=0;j<400;j+=25)c.fillRect(i+((j/25)%2)*12.5,j,12.5,12.5)
+  }
+  return 0
+ }
+ const phase=skyPhase(skySeconds)
+ drawSky(w,phase)
+ for(let a=-(x*.05%460);a<w+180;a+=460){
+ oval(a+65,80,75,14,'#fff9e8');oval(a+55,69,32,23,'#fff9e8');oval(a+91,73,23,17,'#fff9e8')}
+ for(let a=-(x*.16%490)-490;a<w;a+=490){
+ poly('#79b5b0',a,310,a+165,117,a+260,202,a+360,85,a+550,310)
+ poly('#619f9c',a+360,85,a+550,310,a+405,310)
+ poly('#fdf6df',a+318,134,a+360,85,a+401,134,a+367,122,a+351,135,a+342,123)}
+ for(let j=0;j<2;j++)for(let a=-(x*(.29+j*.23)%390)-390;a<w;a+=390){
+ oval(a+220,324,280,112-j*44,j?'#4e8970':'#92bd82')
+ for(let k=0;k<3;k++){
+ let u=a+95+k*34,y=161+j*47+(k-1)**2*27
+ for(let t=0;t<3;t++)poly(j?'#316c5f':'#63997c',u,y+t*22,u-23-t*6,y+59+t*22,u+23+t*6,y+59+t*22)
+ }}
+ c.fillStyle='#e5b579';c.fillRect(0,310,w,90)
+ c.fillStyle='#cbd86f';c.fillRect(0,297,w,21)
+ c.fillStyle='#fff0bb';c.fillRect(0,318,w,8)
+ for(let a=-(x%157);a<w;a+=157){
+ oval(a+24,349,13,3,'#c89360');oval(a+95,379,18,4,'#f4cb90')
+ poly('#cbd86f',a,300,a-7,284,a+7,294,a+16,279,a+13,300)}
+ return phase.nightBlend
+}
+function doubleJumpHeight(t){
+ // Two parabolic arcs with a second impulse at 40% of the cycle.
+ return t<=.4 ? t*(4-7*t) : (1-t)*(.8+7*(t-.4))
+}
+const fxSheet=new Image()
+fxSheet.src='assets/efectos/dash.png'
+// Bounds in the half-resolution sheet, ordered by effect strength.
+const streaks=[[34,54,139,36],[238,44,199,56],[476,34,271,71],[767,18,292,95]]
+const wind=[[35,175,139,44],[226,156,188,66],[435,136,271,89],[716,131,342,96]]
+const dust=[[39,299,123,49],[222,277,187,72],[443,260,264,89],[724,241,317,109]]
+const landingRearFoot={55:.04,56:.24,57:.24,58:.06}
+function drawLandingDust(x,y,z,age,leiaWidth,frame){
+ const alpha=Math.min(1,(landingDustDuration-age)/.2)
+ if(!fxSheet.naturalWidth||alpha<=0)return
+ const [u,v,w,h]=dust[0]
+ const width=w*.65*z,height=h*.65*z
+ c.save()
+ c.globalAlpha=alpha
+ const rearFoot=landingRearFoot[frame]??.24
+ const right=x+(rearFoot-.5)*leiaWidth
+ c.drawImage(fxSheet,u*2,v*2,w*2,h*2,right-width,y-height+9*z,width,height)
+ c.restore()
+}
+const fxKey='leia.dash.effects.v1'
+const fxLayers=new Map()
+let savedFx
+try{savedFx=JSON.parse(localStorage.getItem(fxKey))}catch{}
+const fxEnabled=$('dashFx')
+fxEnabled.checked=savedFx?.enabled!==false
+function fxChanged(){
+ $('fxText').hidden=true
+ $('fxStatus').textContent='Sin guardar'
+}
+fxEnabled.onchange=fxChanged
+const fxDefaults={
+ Viento:{X:-40,Y:0,scale:100},
+ Leia:{X:0,Y:0,scale:100},
+ 'Líneas':{X:-95,Y:-33,scale:120},
+ Polvo:{X:0,Y:0,scale:100}
+}
+const defaultOrder=Object.keys(fxDefaults)
+let fxOrder=Array.isArray(savedFx?.order)&&savedFx.order.length===4&&defaultOrder.every(n=>savedFx.order.includes(n))?savedFx.order:defaultOrder.slice()
+const fxList=$('fxLayers')
+function showOrder(){
+ for(const name of fxOrder)fxList.append(fxLayers.get(name).row)
+}
+function reorderFx(name,to){
+ const from=fxOrder.indexOf(name)
+ if(from===to||to<0||to>=fxOrder.length)return
+ fxOrder.splice(from,1)
+ fxOrder.splice(to,0,name)
+ showOrder()
+ fxChanged()
+}
+for(const name of defaultOrder){
+ const saved=savedFx?.[name]
+ const row=document.createElement('div')
+ row.className='fxRow fxLayer'
+ row.innerHTML='<div class="fxHead"><span class="fxHandle">⠿</span><label><input type="checkbox">'+name+'</label><button aria-label="Subir '+name+'">↑</button><button aria-label="Bajar '+name+'">↓</button></div>'
+ row.querySelectorAll('button').forEach((button,i)=>button.onclick=()=>{
+  reorderFx(name,fxOrder.indexOf(name)+(i?1:-1))
+  button.focus()
+ })
+ const handle=row.querySelector('.fxHandle')
+ handle.onpointerdown=e=>{
+  if(e.button!==0||!e.isPrimary)return
+  e.preventDefault()
+  handle.setPointerCapture(e.pointerId)
+  const rows=Array.from(fxList.children)
+  const from=fxOrder.indexOf(name)
+  const centers=rows.map(r=>r.getBoundingClientRect().top+r.offsetHeight/2)
+  let to=from
+  row.classList.add('lifting')
+  handle.onpointermove=event=>{
+   const dy=event.clientY-e.clientY
+   row.style.transform='translateY('+dy+'px)'
+   to=centers.filter((y,i)=>i!==from&&y<centers[from]+dy).length
+   rows.forEach((r,i)=>{
+    if(i===from)return
+    const shift=i>from&&i<=to?-1:i<from&&i>=to?1:0
+    r.style.transform='translateY('+shift*row.offsetHeight+'px)'
+   })
+  }
+  handle.onpointerup=handle.onlostpointercapture=handle.onpointercancel=event=>{
+   handle.onpointermove=handle.onpointerup=handle.onlostpointercapture=handle.onpointercancel=null
+   row.classList.remove('lifting')
+   rows.forEach(r=>r.style.transform='')
+   if(event.type==='pointerup')reorderFx(name,to)
+  }
+ }
+ const visible=row.querySelector('input')
+ visible.checked=saved?.visible!==false
+ visible.onchange=fxChanged
+ const settings={name,visible,row}
+ fxLayers.set(name,settings)
+ for(const axis of ['X','Y','scale']){
+  const size=axis==='scale'
+  const label=document.createElement('div')
+  label.className='fxAxis'
+  label.textContent=size?'Escala %':axis
+  const slider=document.createElement('input'),number=document.createElement('input')
+  slider.type='range'
+  number.type='number'
+  for(const input of [slider,number]){
+   input.min=size?10:-300
+   input.max=300
+   input.setAttribute('aria-label',name+' '+axis+(input===number?' valor':''))
+   label.append(input)
+  }
+  slider.value=Number.isInteger(saved?.[axis])?saved[axis]:fxDefaults[name][axis]
+  number.value=slider.value
+  slider.oninput=()=>{number.value=slider.value;fxChanged()}
+  number.oninput=()=>{slider.value=Number(number.value);fxChanged()}
+  number.onblur=()=>{number.value=slider.value}
+  settings[axis]={slider,number}
+  row.append(label)
+ }
+}
+showOrder()
+function fxSnapshot(){
+ const data={enabled:fxEnabled.checked,order:fxOrder}
+ for(const {name,visible,X,Y,scale} of fxLayers.values()){
+  data[name]={visible:visible.checked,X:+X.slider.value,Y:+Y.slider.value,scale:+scale.slider.value}
+ }
+ return JSON.stringify(data)
+}
+$('fxSave').onclick=()=>{
+ try{
+  localStorage.setItem(fxKey,fxSnapshot())
+  $('fxStatus').textContent='Guardado en este navegador'
+ }catch{$('fxStatus').textContent='No se pudo guardar. Usa Copiar ajustes.'}
+}
+$('fxCopy').onclick=async()=>{
+ const text=fxSnapshot()
+ try{
+  await navigator.clipboard.writeText(text)
+  $('fxStatus').textContent='Ajustes copiados'
+ }catch{
+  $('fxText').value=text
+  $('fxText').hidden=false
+  $('fxText').select()
+  $('fxStatus').textContent='Pulsa Ctrl+C para copiar'
+ }
+}
+$('fxReset').onclick=()=>{
+ fxEnabled.checked=true
+ fxOrder=defaultOrder.slice()
+ showOrder()
+ for(const [name,layer] of fxLayers){
+  layer.visible.checked=true
+  for(const [axis,value] of Object.entries(fxDefaults[name])){
+   layer[axis].slider.value=layer[axis].number.value=value
+  }
+ }
+ fxChanged()
+}
+function drawDash(x,groundY,lift,z,phase,airborne,im,iw,ih,showLeia=true){
+ const level=Math.min(3,Math.floor(phase*6))
+ const fade=Math.min(1,(1-phase)*4)
+ const feet=-lift/z
+ c.save()
+ c.translate(x,groundY)
+ c.scale(z,z)
+ // The panel lists the front layer first. Canvas paints the back first.
+ for(let i=fxOrder.length-1;i>=0;i--){
+  const name=fxOrder[i]
+  const {visible,X,Y,scale}=fxLayers.get(name)
+  if(!visible.checked)continue
+  const dx=+X.slider.value,dy=+Y.slider.value,k=scale.slider.value/100
+  if(name==='Leia'){
+   if(!showLeia)continue
+   c.globalAlpha=1
+   drawLeia(im,dx-iw*k/(2*z),feet+dy-ih*k/z,iw*k/z,ih*k/z,leiaOutline/z)
+   continue
+  }
+  if(!fxEnabled.checked)continue
+  if(hasTerrain()){
+   if(name==='Polvo'&&!airborne)drawSnowMotion('slide',-60-65*phase+dx,4+dy,118*k,phase)
+   if(name==='Viento')drawSnowMotion(airborne?'spiral':'wind',-35+dx,feet+dy+11,104*k,phase)
+   if(name==='Líneas')drawSnowMotion('dash',9+dx,feet+dy-18,166*k,phase)
+   continue
+  }
+  if(!fxSheet.naturalWidth)continue
+  function paint(sheet,right,bottom,base,alpha){
+   const [u,v,w,h]=sheet[level]
+   const width=w*base,height=h*base
+   const left=right-width*(1+k)/2
+   const top=bottom-height*(sheet===dust?k:(1+k)/2)
+   c.globalAlpha=alpha*fade
+   c.drawImage(fxSheet,u*2,v*2,w*2,h*2,left+dx,top+dy,width*k,height*k)
+  }
+  if(name==='Polvo'&&!airborne)paint(dust,-24-84*phase,4,.52,.9)
+  if(name==='Viento')paint(wind,55-45*phase,feet-5,.77,.85)
+  if(name==='Líneas')paint(streaks,iw/(2*z)+18+40*phase,feet-40+streaks[level][3]*.34,.68,.84)
+ }
+ c.restore()
+}
+const slideSheet=new Image()
+slideSheet.src='assets/efectos/deslizamiento.png'
+// Four unevenly spaced clouds, anchored to the ground behind Leia.
+const clouds=[[8,285,348,196],[360,248,507,233],[874,221,710,260],[1584,262,580,219]]
+function drawSlideDust(x,y,z,phase){
+ if(!$('slideFx').checked||!slideSheet.naturalWidth)return
+ const [u,v,w,h]=clouds[Math.min(3,Math.floor(phase*4))]
+ const scale=.21*z
+ c.save()
+ c.globalAlpha=.92*Math.min(1,Math.max(0,(1-phase)*5))
+ c.drawImage(slideSheet,u,v,w,h,x-(40+phase*58)*z-w*scale,y+5*z-h*scale,w*scale,h*scale)
+ c.restore()
+}
+const koSheet=new Image()
+koSheet.src='assets/efectos/estrellas.png'
+// Follow the transparent gap between Leia and the original static stars.
+const koEdge=new Path2D('M0 0 H400 V159 L440 160 L480 146 L540 140 L580 139 L600 141 L606 148 L612 151 L620 153 L680 160 H763 V463 H0 Z')
+function drawKO(im,left,top,s,seconds,showLeia=true,showEffects=true){
+ if(showLeia)drawLeia(im,left,top,im.naturalWidth*s,im.naturalHeight*s,leiaOutline,koEdge,true)
+ if(!showEffects)return
+ const sx=[87,772,1450][Math.floor(Math.max(0,seconds)*koStarFps)%3]
+ c.drawImage(koSheet,sx,120,640,420,left+394*s,top-39*s,326*s,214*s)
+}
+const leiaOutline=2
+const roadOutline=2
+const roadDrawMargin=Math.max(...roadStickers.map(sticker=>sticker.width/2))+roadOutline
+// These frames contain effects painted into the original image. Mask them only when building the outline.
+const leiaBodyEdges={
+ 5:new Path2D('M0 0 H544 V145 H490 L484 172 L485 184 L474 200 L463 207 L466 260 L485 285 H544 V392 H0 Z'),
+ 6:new Path2D('M0 0 H460 L462 31 L474 49 L481 64 L481 96 L497 102 L541 105 V381 H0 Z'),
+ 64:new Path2D('M0 0 H714 V82 H510 L516 174 L489 210 L512 248 C534 230 573 230 591 251 C610 279 598 314 576 336 L539 368 L527 390 L472 403 L443 421 L419 440 L432 456 L451 506 L520 523 V625 H157 L163 551 L172 520 L185 497 L155 480 L133 501 L103 516 L0 525 Z'),
+ 65:new Path2D('M0 0 H350 V165 L420 155 L460 155 L500 163 L560 177 L668 188 V546 H0 Z'),
+ 66:koEdge
+}
+const outlinedLeiaFrames=new WeakMap()
+const outlinedRoadStickers=new WeakMap()
+function makeOutlinedSprite(width,height,outline,paint,paintOriginal=paint,exclude){
+ const layer=document.createElement('canvas')
+ layer.width=Math.ceil((width+2*outline)*2)
+ layer.height=Math.ceil((height+2*outline)*2)
+ const ctx=layer.getContext('2d')
+ ctx.scale(2,2)
+ // Build a white silhouette around the sprite once, then reuse it as the map scrolls.
+ for(let i=0;i<24;i++){
+  const angle=i*2*Math.PI/24
+  paint(ctx,outline*(1+Math.cos(angle)),outline*(1+Math.sin(angle)))
+ }
+ ctx.globalCompositeOperation='source-in'
+ ctx.fillStyle='#fff'
+ ctx.fillRect(0,0,layer.width/2,layer.height/2)
+ if(exclude){
+  ctx.globalCompositeOperation='destination-out'
+  exclude(ctx,outline,outline)
+ }
+ ctx.globalCompositeOperation='source-over'
+ paintOriginal(ctx,outline,outline)
+ return layer
+}
+function drawLeia(im,left,top,width,height,outline=leiaOutline,edge,clipOriginal=false){
+ let frame=outlinedLeiaFrames.get(im)
+ if(!frame||frame.width!==width||frame.height!==height||frame.outline!==outline||frame.edge!==edge||frame.clipOriginal!==clipOriginal){
+  const paintOriginal=(ctx,x,y)=>ctx.drawImage(im,x,y,width,height)
+  const paintBody=edge?(ctx,x,y)=>{
+   ctx.save()
+   ctx.translate(x,y)
+   ctx.scale(width/im.naturalWidth,height/im.naturalHeight)
+   ctx.clip(edge)
+   ctx.drawImage(im,0,0)
+   ctx.restore()
+  }:paintOriginal
+  const layer=makeOutlinedSprite(width,height,outline,paintBody,clipOriginal?paintBody:paintOriginal)
+  frame={width,height,outline,edge,clipOriginal,layer}
+  outlinedLeiaFrames.set(im,frame)
+ }
+ const {layer}=frame
+ c.drawImage(layer,left-outline,top-outline,layer.width/2,layer.height/2)
+}
+function outlinedRoadSticker(sticker,height){
+ if(outlinedRoadStickers.has(sticker))return outlinedRoadStickers.get(sticker)
+ const {width}=sticker
+ const crop=sticker.breakFrames?.[0]??sticker.crop
+ const image=sticker.image??roadSheet
+ const layer=makeOutlinedSprite(width,height,roadOutline,(ctx,x,y)=>{
+  if(crop)ctx.drawImage(image,...crop,x,y,width,height)
+  else ctx.drawImage(image,x,y,width,height)
+ })
+ outlinedRoadStickers.set(sticker,layer)
+ return layer
+}
+const outlinedRoadGates=new WeakMap()
+function outlinedRoadGate(sticker,height){
+ if(outlinedRoadGates.has(sticker))return outlinedRoadGates.get(sticker)
+ const {back,front,width}=sticker
+ const paintBack=(ctx,x,y)=>ctx.drawImage(back,x,y,width,height)
+ const paintFront=(ctx,x,y)=>ctx.drawImage(front,x,y,width,height)
+ // Remove the silhouette of both layers from each outline so the split stays invisible.
+ const exclude=(ctx,x,y)=>{
+  paintBack(ctx,x,y)
+  paintFront(ctx,x,y)
+ }
+ const layers={
+  back:makeOutlinedSprite(width,height,roadOutline,paintBack,paintBack,exclude),
+  front:makeOutlinedSprite(width,height,roadOutline,paintFront,paintFront,exclude)
+ }
+ outlinedRoadGates.set(sticker,layers)
+ return layers
+}
+function visibleRoadObstacles(w,runnerX,offset){
+ if(!$('roadProps').checked)return []
+ const obstacles=[...roadObstacles(offset-runnerX-roadDrawMargin,offset+w-runnerX+roadDrawMargin)]
+ if(testing&&testRock!==null)obstacles.push({position:testRock,sticker:hasTerrain()?snowLow[0]:roadStickers[0]})
+ return obstacles.map(({position,sticker})=>{
+  const broken=testing?brokenRoadObstacles.get(position):undefined
+  return {position,x:runnerX+position-offset,elevation:roadElevation(position),sticker,
+   brokenAge:broken?trialTime-broken.startedAt:null,impact:broken?.impact}
+ })
+}
+function drawDestructionFrames(sticker,x,y,age,position,night){
+ const {fracture,burst,spread,fade}=destructionPhases
+ if(age>=fade)return
+ const {image,breakFrames}=sticker
+ const width=sticker.snow?snowObstacleWidth(sticker):sticker.width
+ const frame=age<fracture?0:age<burst?1:age<spread?2:3
+ // Keep one scale and align each painted base with the intact sprite.
+ const height=width*breakFrames[0][3]/breakFrames[0][2]
+ // Compress into the far side of the mound, then release into the fracture frame.
+ const squeeze=(.72+.28*destructionEase(age/.016))*(1-destructionEase((age-.023)/.059))
+ const push=destructionEase(age/spread)
+ const alpha=1-.22*destructionEase((age-burst)/(spread-burst))-.78*destructionEase((age-spread)/(fade-spread))
+ c.save()
+ if(sticker.snow){
+  const {angle,drop}=snowObstaclePose(sticker,position,width)
+  if(age<burst)clipAboveSnow(position,x,y,width*.8)
+  c.translate(x+push*17,y+drop)
+  c.rotate(angle)
+  c.translate(width*.38,0)
+ }else c.translate(x+push*(sticker.material==='wood'?23:17)+width*.38,y)
+ c.transform(1-.39*squeeze+.06*push,0,-.13*squeeze,1-.23*squeeze-.05*push,0,0)
+ c.translate(-width*.38,0)
+ c.globalAlpha=alpha
+ if(sticker.snow){
+  const snowFrame=age<.192?frame:age<spread?3:4
+  const crop=breakFrames[snowFrame]
+  const scale=width/breakFrames[0][2]
+  drawSnowOutlined(image,crop,-crop[2]*scale/2,-crop[3]*scale,crop[2]*scale,night)
+  if(sticker.material==='ice'){
+   if(frame===1)drawSnowMotion('cracks',-12,0,63,(age-fracture)/(burst-fracture))
+   if(frame===2)drawSnowMotion(age<.192?'iceImpact':'glint',4,-18,63,(age-burst)/(spread-burst))
+  }
+ }else if(frame===0){
+  const sprite=outlinedRoadSticker(sticker,height)
+  c.drawImage(sprite,-width/2-roadOutline,-height-roadOutline,sprite.width/2,sprite.height/2)
+ }else{
+  const footOffset=sticker.footOffsets[frame]*width/breakFrames[frame][2]
+  c.drawImage(image,...breakFrames[frame],-width/2,-height+footOffset,width,height)
+ }
+ c.restore()
+}
+function drawDestructionFlashes(obstacles,groundY){
+ for(const {x,elevation,impact,brokenAge:age} of obstacles){
+  if(!impact||age>=destructionFlashDuration)continue
+  const progress=age/destructionFlashDuration
+  const scale=.6+1.3*(1-(1-progress)**3)
+  c.save()
+  c.translate(x+impact.contactX-impact.position,groundY-elevation-impact.contactY)
+  c.rotate(-.24)
+  c.scale(scale,scale)
+  c.globalAlpha=1-destructionEase(progress)
+  const glow=c.createRadialGradient(0,0,0,0,0,54)
+  const snow=impact.sticker.snow
+  glow.addColorStop(0,snow?'#f9fcff':'#fff3b7')
+  glow.addColorStop(.42,snow?'#a8e7ffbb':'#ffcf60ad')
+  glow.addColorStop(1,snow?'#a8e7ff00':'#ffcf6000')
+  const edge=snow?'#5788af':'#c97832'
+  c.fillStyle=glow
+  c.fillRect(-54,-54,108,108)
+  c.lineCap='round'
+  for(const [angle,inner,outer] of [[-2.63,19,32],[-1.05,21,39],[-.58,24,44],[.67,20,36],[1.82,18,33],[2.61,21,36]]){
+   const dx=Math.cos(angle),dy=Math.sin(angle)
+   c.beginPath()
+   c.moveTo(dx*inner,dy*inner)
+   c.lineTo(dx*outer,dy*outer)
+   c.strokeStyle=edge
+   c.lineWidth=4
+   c.stroke()
+   c.strokeStyle=snow?'#f0fbff':'#fff2c8'
+   c.lineWidth=2
+   c.stroke()
+  }
+  const silhouette=[-31,0,-9,-5,0,-25,6,-7,25,-2,8,5,1,18,-6,7]
+  c.save()
+  c.scale(1.11,1.15)
+  poly(edge,...silhouette)
+  c.restore()
+  poly(snow?'#c2edff':'#ffe49c',...silhouette)
+  c.scale(.66,.66)
+  poly('#fffdf3',...silhouette)
+  c.restore()
+ }
+}
+function drawDestructionParticles(w,origin,groundY,foreground=false){
+ for(let i=destructionParticles.length-1;i>=0;i--){
+  const particle=destructionParticles[i]
+  if(Boolean(particle.approach)!==foreground)continue
+  const {age,life,fadeAt,crop,approach,sheet,dust}=particle
+  if(!sheet.naturalWidth)continue
+  const depth=approach?Math.min(1,age/approach):0
+  const flutter=particle.material==='leaf'?Math.sin(age*17+particle.phase):0
+  const x=origin+particle.x+flutter*8+particle.nearDrift*depth**1.5
+  const y=groundY-particle.y+flutter*3-48*depth**2
+  const grow=(1+particle.growth*destructionEase(age/life))/(1-.76*depth)
+  const width=particle.width*grow
+  const height=width*crop[3]/crop[2]
+  if(x+width<-24||x-width>w+24||y+width<-24||y-width>424){
+   destructionPool.push(particle)
+   destructionParticles.splice(i,1)
+   continue
+  }
+  c.save()
+  c.translate(x,y)
+  c.rotate(particle.angle+flutter*.48)
+  const alpha=particle.opacity*(1-destructionEase((age-fadeAt)/(life-fadeAt)))
+   *(dust?.55+.45*destructionEase(age/.055):1)
+  const soft=approach?cerroDebrisBlur.get(crop):null
+  const blur=soft?destructionEase((depth-.19)/.56):0
+  if(blur<1){
+   c.globalAlpha=alpha*(1-blur)
+   c.drawImage(sheet,...crop,-width/2,-height/2,width,height)
+  }
+  if(blur>0){
+   const pad=cerroDebrisBlurPad*grow*particle.width/crop[2]
+   c.globalAlpha=alpha*blur
+   c.drawImage(soft,-width/2-pad,-height/2-pad,width+2*pad,height+2*pad)
+  }
+  c.restore()
+ }
+}
+function drawRoadObstacles(obstacles,baseline,foreground=false,night=0){
+ for(const {position,x,elevation=0,sticker,brokenAge=null,impact} of obstacles){
+  const y=baseline-elevation
+  const {width}=sticker
+  if(sticker.gate){
+   drawSnowGate(sticker,x,y,position,foreground,night)
+   continue
+  }
+  if(sticker.front){
+   if(!sticker.back.naturalWidth||!sticker.front.naturalWidth)continue
+   const height=width*sticker.front.naturalHeight/sticker.front.naturalWidth
+   const layers=outlinedRoadGate(sticker,height)
+   const sprite=foreground?layers.front:layers.back
+   if(!foreground)oval(x,y,width*.43,4,'#49392336')
+   c.drawImage(sprite,x-width/2-roadOutline,y-height-roadOutline,sprite.width/2,sprite.height/2)
+   continue
+  }
+  const image=sticker.image??roadSheet
+  if(!image.naturalWidth)continue
+  if(!foreground){
+   if(brokenAge===null){
+    if(sticker.snow)drawSnowObstacleShadow(sticker,x,y,position)
+    else oval(x,y,width*.43,4,'#49392336')
+   }
+   continue
+  }
+  if(brokenAge!==null){
+   if(impact){
+    if(terrainDestruction())drawDestructionFrames(sticker,x,y,brokenAge,position,night)
+    continue
+   }
+   const frame=Math.floor(brokenAge/breakFrameDuration)
+   if(frame>=breakFrameCount)continue
+   const crop=sticker.breakFrames[frame+1]
+   const height=width*crop[3]/crop[2]
+   c.save()
+   if(frame===breakFrameCount-1)c.globalAlpha=breakFrameCount-brokenAge/breakFrameDuration
+   c.drawImage(image,...crop,x-width/2,y-height,width,height)
+   c.restore()
+   continue
+  }
+  const crop=sticker.breakFrames?.[0]??sticker.crop
+  const height=width*(crop?crop[3]/crop[2]:image.naturalHeight/image.naturalWidth)
+  if(sticker.snow)drawSnowObstacle(sticker,x,y,position,night)
+  else{
+   const sprite=outlinedRoadSticker(sticker,height)
+   c.drawImage(sprite,x-width/2-roadOutline,y-height-roadOutline,sprite.width/2,sprite.height/2)
+  }
+ }
+}
+function drawRoadHitboxes(obstacles,y,runnerX,lift){
+ c.save()
+ c.lineWidth=2
+ c.font='bold 12px system-ui'
+ c.textAlign='center'
+ for(const {x,elevation=0,sticker,brokenAge=null} of obstacles){
+  if(brokenAge!==null)continue
+  const top=y-elevation
+  const {halfHitbox,clearance}=sticker
+  c.fillStyle=isRoadGate(sticker)?'#8338ec44':'#e4552544'
+  c.strokeStyle=isRoadGate(sticker)?'#6224aa':'#b23319'
+  c.fillRect(x-halfHitbox,top-clearance,2*halfHitbox,clearance)
+  c.strokeRect(x-halfHitbox,top-clearance,2*halfHitbox,clearance)
+  c.fillStyle=c.strokeStyle
+  c.fillText(isRoadGate(sticker)?'Saltar o deslizar':sticker.breakFrames?'Saltar o romper con dash':'Saltar',x,top-clearance-5)
+ }
+ if(testing){
+  const feet=y-lift
+  c.strokeStyle='#087749'
+  c.strokeRect(runnerX-runnerHalfHitbox,feet-10,2*runnerHalfHitbox,10)
+ }
+ c.restore()
+}
+const outlinedRewards=new WeakMap()
+function outlinedReward(reward){
+ if(outlinedRewards.has(reward))return outlinedRewards.get(reward)
+ const scaleX=rewardSheet.naturalWidth/900,scaleY=rewardSheet.naturalHeight/300
+ const {crop,mask,width}=reward
+ const [sx,sy,sw,sh]=crop
+ const scale=width/sw
+ const layer=makeOutlinedSprite(width,sh*scale,roadOutline,(ctx,x,y)=>{
+  ctx.save()
+  ctx.translate(x,y)
+  ctx.scale(scale,scale)
+  if(mask)ctx.clip(mask)
+  ctx.drawImage(rewardSheet,sx*scaleX,sy*scaleY,sw*scaleX,sh*scaleY,0,0,sw,sh)
+  ctx.restore()
+ })
+ outlinedRewards.set(reward,layer)
+ return layer
+}
+function drawRoadRewards(w,runnerX,y,offset){
+ if(!rewardSheet.naturalWidth)return
+ const margin=30+roadOutline
+ for(const {position,reward} of rewardsAlongRoad(offset-runnerX-margin,offset+w-runnerX+margin)){
+  if(testing&&collectedRoadRewards.has(position))continue
+  const {crop,width,center}=reward
+  const left=runnerX+position-offset-width/2-roadOutline
+  const top=y-roadElevation(position)-center-width*crop[3]/crop[2]/2-roadOutline
+  const sprite=outlinedReward(reward)
+  c.drawImage(sprite,left,top,sprite.width/2,sprite.height/2)
+ }
+}
+function draw(now){
+ const frameSeconds=last?Math.max(0,(now-last)/1000):0
+ const dt=Math.min(.1,frameSeconds)
+ last=now
+ if(testing||playing)skyElapsed+=frameSeconds
+ let fps=speeds[mode],z=$('zoom').value/100
+ $('rate').value=fps;$('scale').value=Math.round(z*100)+'%'
+ if(!testing&&playing){
+ if(mode===HIT){
+  let remaining=dt
+  while(remaining>0){
+   const duration=hitFrameDuration(seq[pos],fps)
+   const untilNext=(1-time)*duration
+   if(remaining<untilNext){
+    time+=remaining/duration
+    break
+   }
+   remaining-=untilNext
+   time=0
+   pos=seq.indexOf(active[(active.indexOf(seq[pos])+1)%active.length])
+   mark()
+  }
+ }else{
+  time+=dt*fps
+  if(time>=1){pos=seq.indexOf(active[(active.indexOf(seq[pos])+Math.floor(time))%active.length]);time%=1;mark()}
+ }
+ const scrollSpeed=mode===HIT?0:mode===SLIDE?speeds[DASH]*85*slideBoostRatio:fps*[0,0,20,39,55,20,55,55,85,27][mode]
+ scrollXWorld+=dt*scrollSpeed*z
+ }
+ const terrain=hasTerrain()
+ const renderHeight=terrain?Math.min(800,Math.max(400,Math.round(canvas.clientHeight*Math.min(2,devicePixelRatio)))):800
+ if(canvas.height!==renderHeight){
+  canvas.width=Math.round(renderHeight*2.75)
+  canvas.height=renderHeight
+ }
+ const screenWidth=400*canvas.clientWidth/canvas.clientHeight
+ c.setTransform(canvas.width/screenWidth,0,0,canvas.height/400,0,0)
+ const n=testing?trialFrame(dt):seq[pos]
+ if(testing)z=.9
+ const firstJump=(n>=22&&n<30)||(n>=36&&n<45)
+ let im=images[n],s=z*(n>=64?.235:n>=59?.185:n>=55?.195:n>=49?.26:firstJump?jumpScale():n>=30&&n<36?.47:n<8?.25:n>=20?.209:.23)
+ if(n>=36&&n<=38)s*=1.05 // Salto B2, cuadros 1–3
+ let w=screenWidth,y=310,zoom=1,lift=({14:17,17:6,19:12,20:5}[n]||0)*z
+ let roadOffset=testing?world:scrollXWorld
+ const floor=terrain?terrainHeight(roadOffset):0
+ const elevation=terrain?terrainHeight(roadOffset,true):0
+ if(terrain){
+  const chunk=terrainChunk(Math.floor(roadOffset/terrainLength))
+  const distanceToGap=chunk.start+chunk.gap-roadOffset
+  const gorge=Math.max(0,1-Math.max(0,distanceToGap,-distanceToGap-(chunk.farEdge-chunk.gap))/310)
+  const airborne=testing?jumps>0:[4,6,7].includes(mode)&&$('arc').checked
+  const dashing=testing?dashTime!==null:mode===DASH
+  const wideShot=Math.max(gorge,airborne?.68:0,dashing?1:0)
+  terrainWideShot+=(wideShot-terrainWideShot)*(1-Math.exp(-3.4*dt))
+  zoom=.96-.22*terrainWideShot
+  w/=zoom
+  const ahead=terrainHeight(roadOffset+190,true)
+  const airFollow=testing?Math.max(-54,Math.min(72,(height-elevation)*.44)):0
+  const cameraTarget=elevation+(ahead-elevation)*.24+airFollow
+  terrainCamera+=(cameraTarget-terrainCamera)*(1-Math.exp(-4.6*dt))
+  y=(285-13*terrainWideShot)/zoom+terrainCamera
+ }
+ const runnerX=w*((screenWidth<650?.5:.37)-.09*terrainWideShot)
+ let x=runnerX
+ const groundY=y-elevation
+ if(testing&&(action===HIT||hitRecoil>0)){
+  const hitHalfWidth=Math.max(...images.slice(64).map(frame=>frame.naturalWidth))*.235*z/2+leiaOutline
+  if(action===HIT){
+   const progress=n===koFrame?1:Math.min(1,elapsed*speeds[HIT])
+   const clearance=impactObstacle?Math.max(0,world-impactObstacle.position+impactObstacle.sticker.width/2+roadOutline+hitHalfWidth+4):0
+   hitRecoil=clearance+(impactObstacle?6:32)*z*(1-(1-progress)**2)
+  }else hitRecoil=Math.max(0,hitRecoil-260*dt)
+  // Shift the road when there is too little space for the full recoil on screen.
+  const screenRecoil=Math.min(hitRecoil,Math.max(0,runnerX-hitHalfWidth-8))
+  x-=screenRecoil
+  roadOffset-=hitRecoil-screenRecoil
+ }
+ const parallaxOffset=roadOffset-runnerX+w*.36
+ const snowEffects=!terrain||snowLayers.effects
+ const showLeia=!terrain||snowLayers.leia
+ const destructionEffects=testing&&terrainDestruction()&&$('roadProps').checked&&snowEffects
+ const shakeAge=trialTime-destructionShakeAt
+ const shaking=destructionEffects&&shakeAge<destructionShakeDuration
+ if(shaking){
+  const strength=1-destructionEase(shakeAge/destructionShakeDuration)
+  const shakeX=-(terrain?7.5:11)*Math.cos(shakeAge*82)*strength
+  const shakeY=(terrain?4:6.5)*Math.cos(shakeAge*95)*strength
+  // Overscan only far enough to cover the shifted edges of the full scene.
+  const overscan=1+Math.max(2*Math.abs(shakeX)/screenWidth,2*Math.abs(shakeY)/400)
+  c.save()
+  c.translate(shakeX+(1-overscan)*screenWidth/2,shakeY+(1-overscan)*200)
+  c.scale(overscan,overscan)
+ }
+ const nightBlend=terrain?highlandBackground(screenWidth,parallaxOffset,skyElapsed):scene(w,roadOffset,skyElapsed)
+ if(terrain){
+  c.save()
+  c.scale(zoom,zoom)
+  if(snowLayers.decoration)drawSnowDecorations(w,roadOffset-runnerX,y,nightBlend)
+  highlandRoad(w,roadOffset,runnerX,y,nightBlend)
+ }
+ if(n===51||n===52)lift=12*z
+ if(showLeia&&n<64&&floor!==null)oval(x,groundY,76*z,7*z,terrain?'#263c5744':'#49392336')
+ let iw=im.naturalWidth*s,ih=im.naturalHeight*s
+ if(testing&&jumps)lift=terrain?height-elevation:height
+ else if(!testing&&(mode===4||mode===6) && $('arc').checked){
+  const phase=Math.max(0,Math.min(1,(active.indexOf(n)+time-1)/Math.max(1,airCount(active)-1)))
+   lift=4*phase*(1-phase)*Math.min(115*z,Math.max(0,groundY-626*z*jumpScale()-8))
+ }
+ if(!testing&&mode===7 && $('arc').checked){
+  const t=Math.min(1,(active.indexOf(n)+time)/airCount(active))
+  lift=doubleJumpHeight(t)*Math.min(150*z,Math.max(0,groundY-674*s-8))
+ }
+ lift+=elevation
+ const obstacles=visibleRoadObstacles(w,runnerX,roadOffset)
+ if(terrain)drawSnowObstacleLayer(obstacles,y,false,nightBlend)
+ else drawRoadObstacles(obstacles,y)
+ drawRoadRewards(w,runnerX,y,roadOffset)
+ if(testing&&landingDustRemaining>0){
+  const age=landingDustDuration-landingDustRemaining
+  if(terrain)drawSnowMotion(age<.11?'land':'puff',x-19,groundY+5,75+age*95,age/landingDustDuration)
+  else drawLandingDust(x,groundY,z,age,iw,n)
+ }else if(!testing&&[4,6,7].includes(mode)){
+  const landingIndex=active.indexOf(n)-airCount(active)
+  if(landingIndex>=0&&floor!==null){
+   const age=(landingIndex+time)/fps
+   if(terrain)drawSnowMotion('land',x-19,groundY+5,87,Math.min(1,age/landingDustDuration))
+   else drawLandingDust(x,groundY,z,age,iw,n)
+  }
+ }
+ if(terrain&&floor!==null&&(!testing||!jumps)&&n>=14&&n<=20){
+  const phase=(testing?elapsed:skyElapsed)*5%1
+  drawSnowMotion('run',x-42-phase*16,groundY+1,36+18*phase,phase)
+ }
+ if(n>=64){
+  if(!testing){
+   const progress=n===koFrame?1:Math.min(1,(active.indexOf(n)+time)/2)
+   x-=32*z*Math.sin(Math.PI*progress)
+  }
+  if(showLeia&&floor!==null)oval(x,groundY,76*z,7*z,terrain?'#263c5744':'#49392336')
+  if(testing)lift=height
+ }
+ if(n>=59&&n<64&&iw){
+  const progress=testing?elapsed*speeds[SLIDE]/clips[SLIDE].length:(active.indexOf(n)+time)/active.length
+  if(floor!==null){
+   if(terrain&&$('slideFx').checked)drawSnowMotion('slide',x-45-progress*66,groundY+4,135+progress*43,progress)
+   else if(!terrain)drawSlideDust(x,groundY,z,progress)
+  }
+ }
+ if(n===koFrame&&iw&&koSheet.naturalWidth){
+  const koTime=testing?elapsed-clips[HIT].indexOf(koFrame)/speeds[HIT]:time*koDuration
+  drawKO(im,x-iw/2,y-ih-lift,s,koTime,showLeia,snowEffects)
+ }else if(n>=49&&n<55&&iw){
+  const phase=testing?dashTime*speeds[DASH]/clips[DASH].length:(active.indexOf(n)+time)/active.length
+  drawDash(x,groundY,lift-elevation,z,phase,floor===null||testing&&jumps>0,im,iw,ih,showLeia)
+ }else if(iw&&showLeia){
+  if(terrain&&floor!==null&&(!testing||!jumps)&&n>=8&&n<22){
+   const position=testing?world:scrollXWorld
+   const slope=(terrainHeight(position-25,true)-terrainHeight(position+25,true))/50
+   c.save()
+   c.translate(x,y-lift)
+   c.rotate(Math.atan(slope))
+   drawLeia(im,-iw/2,-ih,iw,ih,leiaOutline,leiaBodyEdges[n])
+   c.restore()
+  }else drawLeia(im,x-iw/2,y-ih-lift,iw,ih,leiaOutline,leiaBodyEdges[n])
+ }
+ if(terrain)drawSnowObstacleLayer(obstacles,y,true,nightBlend)
+ else drawRoadObstacles(obstacles,y,true)
+ if(destructionEffects){
+  drawDestructionParticles(w,runnerX-roadOffset,y)
+  drawDestructionParticles(w,runnerX-roadOffset,y,true)
+ }
+ if(terrain){
+  c.restore()
+  highlandForeground(screenWidth,parallaxOffset)
+ }
+ if(terrain){
+  if(snowLayers.weather)drawSnowWeather(screenWidth,parallaxOffset,skyElapsed,nightBlend)
+  c.save()
+  c.scale(zoom,zoom)
+ }else drawMoonlight(screenWidth,nightBlend)
+ if(destructionEffects)drawDestructionFlashes(obstacles,y)
+ if($('roadDebug').checked)drawRoadHitboxes(obstacles,y,x,lift)
+ if(!testing&&$('guide').checked){
+  c.strokeStyle='#e44a38';c.lineWidth=1;c.beginPath();c.moveTo(x,0);c.lineTo(x,400/zoom);c.moveTo(0,y);c.lineTo(w,y);c.stroke()
+ c.setLineDash([5,5]);c.strokeRect(x-iw/2,y-ih-lift,iw,ih);c.setLineDash([])
+ }
+ if(terrain)c.restore()
+ if(shaking)c.restore()
+ requestAnimationFrame(draw)
+}
+select(3);requestAnimationFrame(draw)
+</script>
+</html>
