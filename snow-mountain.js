@@ -9,7 +9,7 @@ const snowLayerLabels={
 const snowLayers=Object.fromEntries(Object.keys(snowLayerLabels).map(name=>[name,true]))
 for(const name of ["CN01","CN02","CN03","CN04","CN05","CN05B","CN06","CN07","CN07-2","CN08","CN09","CN10A","CN10B","CN12","CN13","CN14","EFECTOS","P02"]){
  const image=new Image()
- image.src="assets/cerro-nevado/"+name+".png"
+ image.src="assets/cerro-nevado/"+name+".webp"
  snowImages[name]=image
 }
 const snowCrops={
