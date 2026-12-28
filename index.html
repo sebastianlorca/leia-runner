@@ -6,6 +6,8 @@
 
 #strip button{cursor:grab;touch-action:pan-y;user-select:none;transition:transform .12s}
 #strip img{pointer-events:none}
+canvas.snow-stage{width:96vw;height:min(400px,55vh);margin-inline:calc((100% - 96vw)/2)}
+@media(max-width:680px){canvas.snow-stage{height:260px;width:100%;margin-inline:0}}
  #strip .card.moving{position:relative;z-index:1;cursor:grabbing;transition:none;box-shadow:0 3px 9px #233d3933;background:#ffe5c9}
 #reset{padding:6px 10px;font-size:12px}#reset:disabled{opacity:.5;cursor:default}
 .order{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -33,6 +35,8 @@
 .skyTiming{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-top:9px}
 .skyTiming input{width:80px;padding:5px;border:1px solid #d8dacf;border-radius:7px;color:inherit}
 .fxRow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:7px 0}
+#snowFogOptions{margin:0;border:1px solid #d8dacf;border-radius:12px}
+#snowFogOptions input{width:74px}
 .fxLayer{display:grid;grid-template-columns:200px 1fr 1fr 1.2fr;border-top:1px solid #e4e9df}
 .fxHead{display:flex;align-items:center;gap:5px}
 .fxHead label{flex:1}
@@ -56,6 +60,23 @@
 <details id="snowLayerControl" hidden>
 <summary>Capas de Cerro Nevado</summary>
 <div id="snowLayerOptions" class="fxRow"></div>
+<fieldset id="snowFogOptions" class="fxRow">
+<legend>Niebla de primer plano</legend>
+<label>Variante <select id="snowFogVariant">
+<option value="mixed">Baja con variaciones</option>
+<option value="1">1 · Remolinos</option>
+<option value="2">2 · Nubes</option>
+<option value="3">3 · Niebla baja</option>
+</select></label>
+<label>Opacidad (%) <input data-snow-fog="opacity" type="number" min="0" max="100" step="1"></label>
+<label>Escala (%) <input data-snow-fog="scale" type="number" min="50" max="200" step="1"></label>
+<label>Altura visible (%) <input data-snow-fog="heightRatio" type="number" min="5" max="25" step="1"></label>
+</fieldset>
+<div class="fxRow">
+<label><input id="snowRunDebug" type="checkbox">Depurar apoyo de carrera</label>
+<label>Inclinación máxima (°) <input id="snowRunLimit" type="number" min="0" max="45" step="1" value="15"></label>
+<label><input id="snowCameraDebug" type="checkbox">Depurar cámara</label>
+</div>
 </details>
 <canvas width="2200" height="800" aria-label="Vista animada de Leia"></canvas>
 <details id="skyControl">
@@ -93,7 +114,9 @@
 <div class="order"><h2>Secuencia</h2><span id="count"></span><small>Arrastra para reordenar o pulsa para revisar. Alt + ? ? mueve el cuadro seleccionado.</small><span id="status" role="status"></span><button id="save">Guardar orden</button><button id="reset">Restaurar orden</button></div><div id="strip"></div>
 <footer><span id="source"></span><span>Espacio para pausar · ← → para avanzar o retroceder</span></footer>
 </main>
+<script src="snow-camera.js"></script>
 <script src="snow-mountain.js"></script>
+<script src="snow-environment.js"></script>
 <script>
 const $=id=>document.getElementById(id),canvas=document.querySelector('canvas'),c=canvas.getContext('2d')
 // Give the second A2 its own editor slot while sharing the same image.
@@ -279,7 +302,7 @@ const terrainLength=1440
 const terrainSeed=Math.floor(Math.random()*2**32)
 const terrainHeights=[0,64,-48,32]
 let terrainSection
-let terrainCamera=0,terrainWideShot=0,jumpBase=0,terrainCheckpoint=0
+let jumpBase=0,terrainCheckpoint=0
 function terrainChunk(index){
  if(terrainSection?.index===index)return terrainSection
  let random=Math.imul(index^terrainSeed,0x9e3779b1)
@@ -288,6 +311,14 @@ function terrainChunk(index){
  const entry=terrainHeights[(index%4+4)%4]
  const exit=terrainHeights[((index+1)%4+4)%4]
  const hill=entry+94+random%55
+ if(snowBridgeAt(index)){
+  const gap=745,farEdge=gap+520
+  const bridgeHill=Math.min(hill,exit+132)
+  return terrainSection={index,start:index*terrainLength,gap,farEdge,bridge:true,slopes:[
+   [[0,entry],[120,entry],[330,bridgeHill],[415,bridgeHill-10],[590,exit],[gap,exit]],
+   [[farEdge,exit],[terrainLength,exit]]
+  ]}
+ }
  const rim=entry+18-(random>>>6)%48
  const gap=770+(random>>>11)%58
  const wideRavine=(index%5+5)%5===3
@@ -300,13 +331,14 @@ function terrainChunk(index){
   [[farEdge,farHeight],[farShelf,farHeight],[farRise,exit],[terrainLength,exit]]
  ]}
 }
-function terrainHeight(position,bridge=false){
+function terrainHeight(position,interpolateGap=false){
  const chunk=terrainChunk(Math.floor(position/terrainLength))
  const x=position-chunk.start
  if(x>chunk.gap&&x<chunk.farEdge){
-  if(!bridge)return null
   const near=chunk.slopes[0].at(-1)[1],far=chunk.slopes[1][0][1]
-  return near+(far-near)*(x-chunk.gap)/(chunk.farEdge-chunk.gap)
+  const progress=(x-chunk.gap)/(chunk.farEdge-chunk.gap)
+  if(chunk.bridge)return near-snowBridgeDrop(progress)
+  return interpolateGap?near+(far-near)*progress:null
  }
  const points=chunk.slopes[x<=chunk.gap?0:1]
  for(let i=1;i<points.length;i++){
@@ -570,6 +602,7 @@ function resetDestruction(){
 let trialTime=0
 let testRock=null,lastHitObstacle=-1,impactHeight=0
 let impactObstacle=null,hitRecoil=0
+const roadPropsEnabled=()=>$('roadProps').checked&&(!hasTerrain()||snowLayers.obstacles)
 function* roadObstacles(from,to){
  if(hasTerrain()){
   yield* snowObstaclesAlong(from,to)
@@ -583,7 +616,7 @@ function* roadObstacles(from,to){
  }
 }
 function obstacleAt(previous,next,startHeight,endHeight,slideUntil,dashUntil=-Infinity,dt=0,dashSeconds=0){
- if(!$('roadProps').checked)return
+ if(!roadPropsEnabled())return
  const candidates=[...roadObstacles(previous-90,next+90)]
  if(testRock!==null)candidates.push({position:testRock,sticker:hasTerrain()?snowLow[0]:roadStickers[0]})
  for(const obstacle of candidates){
@@ -632,7 +665,7 @@ function obstacleAt(previous,next,startHeight,endHeight,slideUntil,dashUntil=-In
 }
 $('roadProps').onchange=()=>{
  testRock=null
- $('rock').disabled=!$('roadProps').checked
+ $('rock').disabled=!roadPropsEnabled()
 }
 function hit(obstacle=null){
  if(!testing||action===HIT)return
@@ -645,7 +678,7 @@ function hit(obstacle=null){
  startAction(HIT)
 }
 function spawnRock(){
- if(!testing||!$('roadProps').checked||action===HIT||(testRock!==null&&testRock!==lastHitObstacle&&testRock>=world-55))return
+ if(!testing||!roadPropsEnabled()||action===HIT||(testRock!==null&&testRock!==lastHitObstacle&&testRock>=world-55))return
  if(ground<2)setGround(3)
  let position=world+460
  while(nearTerrainGap(position,150))position+=40
@@ -706,13 +739,15 @@ function switchView(on){
 }
 function resetTrial(){
  testRock=null
+ snowRunAngle=0
  dashTime=null
  landingDustRemaining=0
  lastHitObstacle=-1
  impactObstacle=null
  hitRecoil=0
  trialTime=0
- terrainCamera=terrainWideShot=jumpBase=terrainCheckpoint=0
+ resetSnowCamera()
+ jumpBase=terrainCheckpoint=0
  brokenRoadObstacles.clear()
  resetDestruction()
  rewardInventory.clear()
@@ -750,27 +785,54 @@ function startAir(clip){
 }
 $('leap').onclick=leap
 let terrainSelected=hasTerrain()
+function updateRoadControls(terrain){
+ const hide=terrain&&!snowActiveLayers.has('obstacles')
+ $('roadProps').parentElement.hidden=hide
+ $('roadDebug').parentElement.hidden=hide
+ $('rock').hidden=hide
+}
+updateRoadControls(terrainSelected)
+canvas.classList.toggle('snow-stage',terrainSelected)
 $('rewardCount').parentElement.hidden=terrainSelected
 $('snowLayerControl').hidden=!terrainSelected
 for(const [layer,title] of Object.entries(snowLayerLabels)){
+ if(!snowLayerControls.has(layer))continue
  const label=document.createElement('label')
  const input=document.createElement('input')
  input.type='checkbox'
  input.checked=snowLayers[layer]
  input.dataset.snowLayer=layer
- input.onchange=()=>{snowLayers[layer]=input.checked}
+ input.onchange=()=>{
+  snowLayers[layer]=input.checked
+  if(input.checked&&layer==='valley')loadSnowImage('CN20')
+ }
  label.append(input,title)
  $('snowLayerOptions').append(label)
+}
+const snowFogVariant=$('snowFogVariant')
+snowFogVariant.value=snowFog.variant
+snowFogVariant.onchange=()=>{snowFog.variant=snowFogVariant.value}
+for(const input of $('snowFogOptions').querySelectorAll('[data-snow-fog]')){
+ const key=input.dataset.snowFog
+ const sync=()=>{input.value=Math.round(snowFog[key]*100)}
+ sync()
+ input.oninput=()=>{
+  const value=input.valueAsNumber
+  if(Number.isFinite(value))snowFog[key]=Math.max(Number(input.min),Math.min(Number(input.max),value))/100
+ }
+ input.onchange=sync
 }
 $('variant').onchange=()=>{if(testing)$('variant').blur()}
 backdrop.onchange=()=>{
  const selected=hasTerrain()
+ updateRoadControls(selected)
+ canvas.classList.toggle('snow-stage',selected)
  $('rewardCount').parentElement.hidden=selected
  $('snowLayerControl').hidden=!selected
  if(selected!==terrainSelected){
   terrainSelected=selected
-  terrainCamera=terrainWideShot=0
   if(testing)resetTrial()
+  else resetSnowCamera()
  }
  if(testing)backdrop.blur()
 }
@@ -852,7 +914,7 @@ function trialFrame(dt){
     jumps=velocity=0
     dashTime=testRock=null
     lastHitObstacle=-1
-    terrainCamera=height
+    resetSnowCamera()
     landingDustRemaining=0
     landed=false
     startAction(ground)
@@ -984,11 +1046,25 @@ function skyPhase(seconds){
  const eased=blend*blend*(3-2*blend)
  return {night,progress:elapsed/duration,nightBlend:night?1-eased:eased}
 }
-function drawSky(w,{night,progress,nightBlend}){
+function drawSky(w,{night,progress,nightBlend},pan=0){
  function cover(image){
   const scale=Math.max(w/image.naturalWidth,400/image.naturalHeight)
   const width=image.naturalWidth*scale,height=image.naturalHeight*scale
-  c.drawImage(image,(w-width)/2,(400-height)/2,width,height)
+  const left=(w-width)/2-pan,top=(400-height)/2
+  if(!pan){
+   c.drawImage(image,left,top,width,height)
+   return
+  }
+  for(let tile=Math.floor(-left/width);left+tile*width<w;tile++){
+   const x=left+tile*width
+   if(tile%2){
+    c.save()
+    c.translate(x+width,0)
+    c.scale(-1,1)
+    c.drawImage(image,0,top,width,height)
+    c.restore()
+   }else c.drawImage(image,x,top,width,height)
+  }
  }
  if(daySky.naturalWidth)cover(daySky)
  else if(valley['01'].naturalWidth)cover(valley['01'])
@@ -1010,7 +1086,8 @@ function drawSky(w,{night,progress,nightBlend}){
  if(!body.naturalWidth)return
  const width=Math.min(108,w*.23)
  const height=width*body.naturalHeight/body.naturalWidth
- const x=w*(.11+.78*progress)
+ const orbit=w*(.11+.78*progress)
+ const x=pan?snowModulo(orbit-pan+width,w+2*width)-width:orbit
  const y=258-202*Math.sin(Math.PI*progress)
  c.drawImage(body,x-width/2,y-height/2,width,height)
 }
@@ -1443,7 +1520,7 @@ function outlinedRoadGate(sticker,height){
  return layers
 }
 function visibleRoadObstacles(w,runnerX,offset){
- if(!$('roadProps').checked)return []
+ if(!roadPropsEnabled())return []
  const obstacles=[...roadObstacles(offset-runnerX-roadDrawMargin,offset+w-runnerX+roadDrawMargin)]
  if(testing&&testRock!==null)obstacles.push({position:testRock,sticker:hasTerrain()?snowLow[0]:roadStickers[0]})
  return obstacles.map(({position,sticker})=>{
@@ -1705,43 +1782,36 @@ function draw(now){
  scrollXWorld+=dt*scrollSpeed*z
  }
  const terrain=hasTerrain()
- const renderHeight=terrain?Math.min(800,Math.max(400,Math.round(canvas.clientHeight*Math.min(2,devicePixelRatio)))):800
- if(canvas.height!==renderHeight){
-  canvas.width=Math.round(renderHeight*2.75)
+ const viewportWidth=canvas.clientWidth,viewportHeight=canvas.clientHeight
+ const screenWidth=400*viewportWidth/viewportHeight
+ const renderHeight=terrain?Math.min(800,Math.max(400,Math.round(viewportHeight*Math.min(2,devicePixelRatio)))):800
+ const renderWidth=Math.round(renderHeight*(terrain?screenWidth/400:2.75))
+ if(canvas.height!==renderHeight||canvas.width!==renderWidth){
+  canvas.width=renderWidth
   canvas.height=renderHeight
  }
- const screenWidth=400*canvas.clientWidth/canvas.clientHeight
  c.setTransform(canvas.width/screenWidth,0,0,canvas.height/400,0,0)
  const n=testing?trialFrame(dt):seq[pos]
  if(testing)z=.9
+ const leiaZoom=terrain?z*snowLeiaSpriteScale:z
  const firstJump=(n>=22&&n<30)||(n>=36&&n<45)
- let im=images[n],s=z*(n>=64?.235:n>=59?.185:n>=55?.195:n>=49?.26:firstJump?jumpScale():n>=30&&n<36?.47:n<8?.25:n>=20?.209:.23)
+ let im=images[n],s=leiaZoom*(n>=64?.235:n>=59?.185:n>=55?.195:n>=49?.26:firstJump?jumpScale():n>=30&&n<36?.47:n<8?.25:n>=20?.209:.23)
  if(n>=36&&n<=38)s*=1.05 // Salto B2, cuadros 1–3
  let w=screenWidth,y=310,zoom=1,lift=({14:17,17:6,19:12,20:5}[n]||0)*z
  let roadOffset=testing?world:scrollXWorld
  const floor=terrain?terrainHeight(roadOffset):0
  const elevation=terrain?terrainHeight(roadOffset,true):0
- if(terrain){
-  const chunk=terrainChunk(Math.floor(roadOffset/terrainLength))
-  const distanceToGap=chunk.start+chunk.gap-roadOffset
-  const gorge=Math.max(0,1-Math.max(0,distanceToGap,-distanceToGap-(chunk.farEdge-chunk.gap))/310)
-  const airborne=testing?jumps>0:[4,6,7].includes(mode)&&$('arc').checked
-  const dashing=testing?dashTime!==null:mode===DASH
-  const wideShot=Math.max(gorge,airborne?.68:0,dashing?1:0)
-  terrainWideShot+=(wideShot-terrainWideShot)*(1-Math.exp(-3.4*dt))
-  zoom=.96-.22*terrainWideShot
-  w/=zoom
-  const ahead=terrainHeight(roadOffset+190,true)
-  const airFollow=testing?Math.max(-54,Math.min(72,(height-elevation)*.44)):0
-  const cameraTarget=elevation+(ahead-elevation)*.24+airFollow
-  terrainCamera+=(cameraTarget-terrainCamera)*(1-Math.exp(-4.6*dt))
-  y=(285-13*terrainWideShot)/zoom+terrainCamera
+ const snowCamera=terrain?updateSnowCamera(roadOffset,screenWidth,testing&&jumps?height:null,dt):null
+ if(snowCamera){
+  zoom=snowCamera.zoom
+  w=snowCamera.width
+  y=snowCamera.baseY/zoom+snowCamera.elevation
  }
- const runnerX=w*((screenWidth<650?.5:.37)-.09*terrainWideShot)
+ const runnerX=snowCamera?roadOffset-snowCamera.left:w*(screenWidth<650?.5:.37)
  let x=runnerX
  const groundY=y-elevation
  if(testing&&(action===HIT||hitRecoil>0)){
-  const hitHalfWidth=Math.max(...images.slice(64).map(frame=>frame.naturalWidth))*.235*z/2+leiaOutline
+  const hitHalfWidth=Math.max(...images.slice(64).map(frame=>frame.naturalWidth))*.235*leiaZoom/2+leiaOutline
   if(action===HIT){
    const progress=n===koFrame?1:Math.min(1,elapsed*speeds[HIT])
    const clearance=impactObstacle?Math.max(0,world-impactObstacle.position+impactObstacle.sticker.width/2+roadOutline+hitHalfWidth+4):0
@@ -1752,10 +1822,12 @@ function draw(now){
   x-=screenRecoil
   roadOffset-=hitRecoil-screenRecoil
  }
- const parallaxOffset=roadOffset-runnerX+w*.36
+ const worldLeft=roadOffset-runnerX
+ const snowWeather=terrain&&snowLayers.weather
+ const atmosphereSeconds=now/1000
  const snowEffects=!terrain||snowLayers.effects
  const showLeia=!terrain||snowLayers.leia
- const destructionEffects=testing&&terrainDestruction()&&$('roadProps').checked&&snowEffects
+ const destructionEffects=testing&&terrainDestruction()&&roadPropsEnabled()&&snowEffects
  const shakeAge=trialTime-destructionShakeAt
  const shaking=destructionEffects&&shakeAge<destructionShakeDuration
  if(shaking){
@@ -1768,15 +1840,18 @@ function draw(now){
   c.translate(shakeX+(1-overscan)*screenWidth/2,shakeY+(1-overscan)*200)
   c.scale(overscan,overscan)
  }
- const nightBlend=terrain?highlandBackground(screenWidth,parallaxOffset,skyElapsed):scene(w,roadOffset,skyElapsed)
+ const nightBlend=terrain?highlandBackground(screenWidth,worldLeft,skyElapsed,snowCamera.elevation,zoom,y):scene(w,roadOffset,skyElapsed)
+ if(snowWeather)drawSnowWeather(screenWidth,atmosphereSeconds,nightBlend,'distant')
  if(terrain){
   c.save()
   c.scale(zoom,zoom)
-  if(snowLayers.decoration)drawSnowDecorations(w,roadOffset-runnerX,y,nightBlend)
+  if(snowLayers.decoration)drawSnowDecorations(w,worldLeft,y,nightBlend)
+  if(snowLayers.groundTrees||snowLayers.groundPlants||snowLayers.signs)drawSnowGroundVegetation(w,worldLeft,y,nightBlend)
+  drawSnowBridges(w,worldLeft,y,nightBlend)
   highlandRoad(w,roadOffset,runnerX,y,nightBlend)
  }
  if(n===51||n===52)lift=12*z
- if(showLeia&&n<64&&floor!==null)oval(x,groundY,76*z,7*z,terrain?'#263c5744':'#49392336')
+ if(!terrain&&showLeia&&n<64)oval(x,groundY,76*z,7*z,'#49392336')
  let iw=im.naturalWidth*s,ih=im.naturalHeight*s
  if(testing&&jumps)lift=terrain?height-elevation:height
  else if(!testing&&(mode===4||mode===6) && $('arc').checked){
@@ -1788,6 +1863,21 @@ function draw(now){
   lift=doubleJumpHeight(t)*Math.min(150*z,Math.max(0,groundY-674*s-8))
  }
  lift+=elevation
+ const position=roadOffset+x-runnerX
+ const leiaFloor=terrain?terrainHeight(position):null
+ let runPose
+ if(terrain){
+  const frame=snowRunFrames[n]
+  const onGround=!testing||!jumps
+  const limit=$('snowRunLimit').valueAsNumber
+  const maxAngle=Math.max(0,Math.min(45,Number.isFinite(limit)?limit:15))*Math.PI/180
+  runPose=snowRunPose(frame,position,leiaFloor,s,Boolean(frame)&&leiaFloor!==null&&onGround,maxAngle,dt)
+  if(runPose&&onGround)lift=(leiaFloor??elevation)+runPose.lift
+  if(showLeia&&n<64&&leiaFloor!==null){
+   const clearance=runPose&&onGround?runPose.airClearance:lift-elevation
+   drawSnowLeiaShadow(x,y-leiaFloor,position,clearance,leiaZoom)
+  }
+ }else snowRunAngle=0
  const obstacles=visibleRoadObstacles(w,runnerX,roadOffset)
  if(terrain)drawSnowObstacleLayer(obstacles,y,false,nightBlend)
  else drawRoadObstacles(obstacles,y)
@@ -1813,7 +1903,12 @@ function draw(now){
    const progress=n===koFrame?1:Math.min(1,(active.indexOf(n)+time)/2)
    x-=32*z*Math.sin(Math.PI*progress)
   }
-  if(showLeia&&floor!==null)oval(x,groundY,76*z,7*z,terrain?'#263c5744':'#49392336')
+  if(showLeia&&floor!==null){
+   if(terrain){
+    const hitPosition=roadOffset+x-runnerX,hitFloor=terrainHeight(hitPosition)
+    if(hitFloor!==null)drawSnowLeiaShadow(x,y-hitFloor,hitPosition,testing?height-hitFloor:0,leiaZoom)
+   }else oval(x,groundY,76*z,7*z,'#49392336')
+  }
   if(testing)lift=height
  }
  if(n>=59&&n<64&&iw){
@@ -1830,7 +1925,13 @@ function draw(now){
   const phase=testing?dashTime*speeds[DASH]/clips[DASH].length:(active.indexOf(n)+time)/active.length
   drawDash(x,groundY,lift-elevation,z,phase,floor===null||testing&&jumps>0,im,iw,ih,showLeia)
  }else if(iw&&showLeia){
-  if(terrain&&floor!==null&&(!testing||!jumps)&&n>=8&&n<22){
+  if(runPose){
+   c.save()
+   c.translate(x,y-lift)
+   c.rotate(runPose.angle)
+   drawLeia(im,-runPose.ax,-runPose.ay,iw,ih)
+   c.restore()
+  }else if(terrain&&floor!==null&&(!testing||!jumps)&&n>=8&&n<14){
    const position=testing?world:scrollXWorld
    const slope=(terrainHeight(position-25,true)-terrainHeight(position+25,true))/50
    c.save()
@@ -1848,21 +1949,25 @@ function draw(now){
  }
  if(terrain){
   c.restore()
-  highlandForeground(screenWidth,parallaxOffset)
+  if(snowWeather)drawSnowWeather(screenWidth,atmosphereSeconds,nightBlend,'middle')
+  if(snowLayers.foreground)drawSnowForegroundVegetation(screenWidth,worldLeft,y,zoom,x*zoom,nightBlend,snowCamera.elevation)
  }
  if(terrain){
-  if(snowLayers.weather)drawSnowWeather(screenWidth,parallaxOffset,skyElapsed,nightBlend)
   c.save()
   c.scale(zoom,zoom)
  }else drawMoonlight(screenWidth,nightBlend)
  if(destructionEffects)drawDestructionFlashes(obstacles,y)
- if($('roadDebug').checked)drawRoadHitboxes(obstacles,y,x,lift)
+ if(terrain)drawSnowForegroundFog(w,worldLeft,y,nightBlend,atmosphereSeconds)
+ if(runPose&&iw&&showLeia&&$('snowRunDebug').checked)drawSnowRunDebug(x,y,position,y-lift,runPose.angle)
+ if($('roadDebug').checked&&(!terrain||snowLayers.obstacles))drawRoadHitboxes(obstacles,y,x,lift)
  if(!testing&&$('guide').checked){
   c.strokeStyle='#e44a38';c.lineWidth=1;c.beginPath();c.moveTo(x,0);c.lineTo(x,400/zoom);c.moveTo(0,y);c.lineTo(w,y);c.stroke()
  c.setLineDash([5,5]);c.strokeRect(x-iw/2,y-ih-lift,iw,ih);c.setLineDash([])
  }
  if(terrain)c.restore()
  if(shaking)c.restore()
+ if(snowWeather)drawSnowWeather(screenWidth,atmosphereSeconds,nightBlend,'near')
+ if(snowCamera&&$('snowCameraDebug').checked)drawSnowCameraDebug(c,screenWidth,snowCamera)
  requestAnimationFrame(draw)
 }
 select(3);requestAnimationFrame(draw)

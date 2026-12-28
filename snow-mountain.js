@@ -1,16 +1,167 @@
-// Cerro Nevado uses the same 1086 ? 362 canvas atlas coordinates for each source.
+// Crop coordinates use the dimensions of each in-game atlas.
 const snowImages={}
 const snowLayerLabels={
- sky:'Cielo',far:'Cordillera lejana',near:'Cordillera intermedia',
+ sky:'Cielo',far:'Cordillera lejana · CN01',farAlt:'Cordillera lejana · CN02',near:'Montañas intermedias · CN03',
+ forest:'Bosque lejano · CN15',hills:'Colinas · CN16',crags:'Roca ambiental · CN17',
+ valley:'Valles · CN20',close:'Pinos cercanos',groundTrees:'Árboles del terreno · CN18',
+ groundPlants:'Arbustos, plantas y hongos',signs:'Señalética · CN09',
  decoration:'Decoración',rock:'Roca',surface:'Nieve del sendero',cliffs:'Bordes de barrancos',
- obstacles:'Obstáculos',leia:'Leia',fog:'Niebla',weather:'Copos y viento',effects:'Efectos de juego',
+ obstacles:'Obstáculos',leia:'Leia',foreground:'Primer plano · CN19',
+ fog:'Niebla de primer plano · CN14',weather:'Nevada · CN12',effects:'Efectos de juego',
  lighting:'Iluminación ambiental'
 }
-const snowLayers=Object.fromEntries(Object.keys(snowLayerLabels).map(name=>[name,true]))
-for(const name of ["CN01","CN02","CN03","CN04","CN05","CN05B","CN06","CN07","CN07-2","CN08","CN09","CN10A","CN10B","CN12","CN13","CN14","EFECTOS","P02"]){
- const image=new Image()
- image.src="assets/cerro-nevado/"+name+".webp"
- snowImages[name]=image
+const snowActiveLayers=new Set(['sky','far','farAlt','forest','hills','crags','groundTrees','groundPlants','signs','rock','surface','cliffs','leia','fog','weather','lighting'])
+const snowLayerControls=new Set([...snowActiveLayers,'valley'])
+const snowLayers=Object.fromEntries(Object.keys(snowLayerLabels).map(name=>[name,snowActiveLayers.has(name)]))
+const snowOptionalArt={CN01:'far',CN02:'farAlt',CN03:'near',CN05:'close',CN14:'fog',
+ CN15:'forest',CN16:'hills',CN17:'crags',CN18:'groundTrees',CN19:'foreground',CN20:'valley'}
+const snowBridgeInterval=6
+
+function snowBridgeAt(section){
+ if(section<=0)return section===0
+ const block=Math.floor(section/snowBridgeInterval)
+ if(block===0)return false
+ const candidate=block*snowBridgeInterval+snowTerrainHash(block,2281)%3
+ // Keep the regular wide ravines available for double jumps.
+ return section===(candidate%5===3?candidate+1:candidate)
+}
+
+const snowBridgeDeck=[[110,103],[154,112],[199,119],[239,124],[280,124],[327,122],[366,115],[411,107],[442,103]]
+const snowBridgeVerticalScale=.90
+
+function snowBridgeDrop(progress){
+ const [start,top]=snowBridgeDeck[0]
+ const x=start+(snowBridgeDeck.at(-1)[0]-start)*progress
+ for(let i=1;i<snowBridgeDeck.length;i++){
+  const [right,y]=snowBridgeDeck[i]
+  if(x>right)continue
+  const [left,previousY]=snowBridgeDeck[i-1]
+  return (previousY+(y-previousY)*(x-left)/(right-left)-top)*snowBridgeVerticalScale
+ }
+ return 0
+}
+// Ground anchor and lower silhouette measured in source pixels. Only suspended poses have clearance.
+const snowRunFrames={
+ 14:{anchor:[365,528],clearance:10,sole:[[1,440],[11,463],[79,522],[90,528],[115,528],[697,453],[725,443]]},
+ 15:{anchor:[350,569],clearance:0,sole:[[4,465],[13,486],[26,498],[38,504],[553,569],[590,567],[719,542],[743,528],[753,503]]},
+ 16:{anchor:[340,515],clearance:0,sole:[[250,501],[267,512],[280,515],[471,514],[501,510],[520,497]]},
+ 17:{anchor:[310,511],clearance:7,sole:[[195,466],[215,481],[281,507],[298,511],[317,511],[335,506],[467,445],[494,422]]},
+ 18:{anchor:[328,571],clearance:0,sole:[[0,535],[6,551],[14,560],[26,567],[42,571],[82,571],[192,559]]},
+ 19:{anchor:[373,545],clearance:9,sole:[[0,452],[8,477],[18,487],[97,541],[123,545],[726,443]]},
+ 20:{anchor:[405,587],clearance:4,sole:[[1,529],[13,556],[38,573],[192,587],[721,575],[849,549],[863,540],[873,520]]},
+ 21:{anchor:[397,602],clearance:0,sole:[[173,503],[196,525],[443,600],[491,602],[651,597],[665,594],[678,587],[687,573]]}
+}
+let snowRunAngle=0
+
+function snowSurfaceAngle(position,radius){
+ const center=terrainHeight(position)
+ if(center===null)return 0
+ const left=terrainHeight(position-radius),right=terrainHeight(position+radius)
+ const span=(left===null?0:radius)+(right===null?0:radius)
+ return span?Math.atan2((left??center)-(right??center),span):0
+}
+
+function snowSurfaceSpan(position,radius){
+ const chunk=terrainChunk(Math.floor(position/terrainLength))
+ if(chunk.bridge)return [-radius,radius]
+ return [
+  position>=chunk.start+chunk.farEdge?Math.max(-radius,chunk.start+chunk.farEdge-position):-radius,
+  position<=chunk.start+chunk.gap?Math.min(radius,chunk.start+chunk.gap-position):radius
+ ]
+}
+
+function snowRunPose(frame,position,floor,scale,grounded,limit,dt){
+ const target=grounded?Math.max(-limit,Math.min(limit,snowSurfaceAngle(position,24))):0
+ snowRunAngle+=(target-snowRunAngle)*(1-Math.exp(-14*dt))
+ snowRunAngle=Math.max(-limit,Math.min(limit,snowRunAngle))
+ if(!frame)return
+
+ const [ax,ay]=frame.anchor
+ const angle=snowRunAngle,cos=Math.cos(angle),sin=Math.sin(angle)
+ let support=-Infinity
+ if(grounded){
+  const [left,right]=snowSurfaceSpan(position,Math.max(ax,frame.sole.at(-1)[0]-ax,ay)*scale)
+  const sole=frame.sole.map(([x,y])=>[
+   ((x-ax)*cos-(y-ay)*sin)*scale,
+   ((x-ax)*sin+(y-ay)*cos)*scale
+  ])
+  // Sample between contour vertices as well, so a crest between the paws is accounted for.
+  for(let i=0;i<sole.length;i++){
+   const [fromX,fromY]=sole[Math.max(0,i-1)], [toX,toY]=sole[i]
+   const steps=Math.max(1,Math.ceil(Math.abs(toX-fromX)/3))
+   for(let step=1;step<=steps;step++){
+    const progress=step/steps
+    const dx=fromX+(toX-fromX)*progress
+    if(dx<left||dx>right)continue
+    const surface=terrainHeight(position+dx)
+    if(surface!==null)support=Math.max(support,fromY+(toY-fromY)*progress+surface-floor)
+   }
+  }
+ }
+ // Let the paw outline overlap the snow rim slightly during contact.
+ const correction=Number.isFinite(support)?support-.75:0
+ const airClearance=frame.clearance*scale/.23
+ return {ax:ax*scale,ay:ay*scale,angle,lift:correction+airClearance,airClearance}
+}
+
+function drawSnowLeiaShadow(x,y,position,clearance,scale){
+ const distance=Math.max(0,clearance)
+ const proximity=Math.exp(-distance/58)
+ const width=(38-9*proximity)*scale
+ const [left,right]=snowSurfaceSpan(position,width)
+ c.save()
+ c.beginPath()
+ c.rect(x+left,y-width*2,right-left,width*4)
+ c.clip()
+ c.translate(x,y+1)
+ c.rotate(snowSurfaceAngle(position,12))
+ c.scale(width,(5+2*proximity)*scale)
+ const shadow=c.createRadialGradient(0,0,0,0,0,1)
+ shadow.addColorStop(0,`rgba(30,47,70,${.28*proximity})`)
+ shadow.addColorStop(1,'rgba(30,47,70,0)')
+ c.fillStyle=shadow
+ c.fillRect(-1,-1,2,2)
+ c.restore()
+}
+
+function drawSnowRunDebug(x,baseline,position,anchorY,angle){
+ c.save()
+ c.lineWidth=1.5
+ c.strokeStyle='#147786'
+ if(terrainHeight(position)!==null){
+  const [left,right]=snowSurfaceSpan(position,96)
+  c.beginPath()
+  c.moveTo(x+left,baseline-terrainHeight(position+left))
+  for(let dx=left+3;dx<right;dx+=3)c.lineTo(x+dx,baseline-terrainHeight(position+dx))
+  c.lineTo(x+right,baseline-terrainHeight(position+right))
+  c.stroke()
+ }
+ c.translate(x,anchorY)
+ c.save()
+ c.rotate(angle)
+ c.strokeStyle='#c02972'
+ c.beginPath()
+ c.moveTo(-23,0);c.lineTo(23,0)
+ c.moveTo(0,-6);c.lineTo(0,6)
+ c.stroke()
+ c.restore()
+ c.font='bold 12px system-ui'
+ c.lineWidth=3
+ c.strokeStyle='#fff'
+ c.fillStyle='#88204d'
+ const label=`${(-angle*180/Math.PI).toFixed(1)}°`
+ c.strokeText(label,26,-9)
+ c.fillText(label,26,-9)
+ c.restore()
+}
+
+function loadSnowImage(name){
+ const image=snowImages[name]
+ if(!image.src)image.src='assets/cerro-nevado/'+name+'.webp'
+}
+for(const name of ["CN01","CN02","CN03","CN04","CN05","CN05B","CN06","CN07","CN07-2","CN08","CN09","CN10A","CN10B","CN12","CN13","CN14","CN15","CN16","CN17","CN18","CN19","CN20","EFECTOS","P02"]){
+ snowImages[name]=new Image()
+ if(!snowOptionalArt[name]||snowLayers[snowOptionalArt[name]])loadSnowImage(name)
 }
 const snowCrops={
  "CN01":[[0,100,1086,181]],
@@ -25,7 +176,9 @@ const snowCrops={
  "CN10A":[[0,2,263,138],[266,5,135,134],[408,2,90,134],[505,5,164,134],[674,10,205,128],[880,3,205,137],[3,140,302,133],[303,139,141,122],[446,167,192,100],[638,137,91,148],[728,137,90,148],[814,137,90,146],[923,142,163,213],[2,277,275,81],[270,263,283,94],[557,285,134,67],[695,297,82,56],[777,283,145,71]],
  "CN12":[[23,65,216,236],[283,104,152,165],[485,131,111,122],[648,112,145,164],[846,141,100,103],[1001,165,59,59]],
  "CN13":[[8,4,477,229],[602,4,478,229],[8,235,523,117],[544,271,526,83]],
- "CN14":[[10,8,1068,132],[10,145,1068,124],[10,283,1068,70]],
+ "CN14":[[22,16,2132,260],[18,289,2136,246],[18,566,2137,138]],
+ "CN18":[[13,59,548,621],[569,140,492,535],[1085,143,543,551],[1637,173,530,516]],
+ "CN19":[[0,160,935,547],[1305,193,867,514]],
  "P02":[[8,7,231,123],[236,8,199,116],[426,4,199,120],[636,8,161,115],[807,24,114,85],[926,6,141,108],[8,124,223,132],[236,125,198,126],[444,136,146,108],[608,136,148,102],[757,140,165,101],[926,133,148,103],[10,248,222,108],[233,259,153,93],[375,270,112,77],[495,243,222,114],[723,264,157,83],[883,253,196,95]],
 }
 // Isolated alpha silhouettes for crops where neighboring stickers enter the rectangle.
@@ -47,38 +200,6 @@ const snowSpriteMasks={
  "CN10A:13": "M94,0 44,4 13,11 6,14 1,19 0,31 8,52 14,63 19,68 31,70 36,75 71,76 101,80 113,80 228,77 250,74 252,71 252,63 250,59 259,57 266,48 275,27 275,13 273,10 263,6 224,0Z",
  "CN10A:14": "M93,1 78,9 68,18 62,27 41,28 31,31 23,36 11,49 9,58 0,72 0,85 3,88 9,90 89,94 146,94 269,89 278,87 283,83 283,70 277,61 277,54 275,50 268,44 260,33 246,24 239,22 181,21 175,16 167,14 157,6 139,4 133,1Z"
 }
-const snowLipSamples=[21,19,17,17,17,18,19,19,20,20,20,19,18,18,17,18,19,20,21,21,21,21,20,19,18,18,17,18,19,19,20,20,19,19,18,18,17,17,17,17,17,17,17,18,18,18,18,19,19,19,20,21,21,21,21,21,20,19,18,18,17,17,17,17,18,18,19,19,19,19,19,18,18,17,17,17,18,18,19,19,19,19,19,18,17,18,18,19,20,20,20,19,19,18,17,17,17,17,17,18,18,18,19,19,20,20,19,19,18,17,17,17,18,18,19,19,19,18,17,16,16,15,15,16]
-
-let snowSurfacePattern
-function getSnowSurfacePattern(){
- if(snowSurfacePattern||!snowImages.CN04.naturalWidth)return snowSurfacePattern
- const width=(snowLipSamples.length-1)*8
- const strip=document.createElement('canvas')
- strip.width=width
- strip.height=12
- const paint=strip.getContext('2d')
- // Sample only the paper snow in CN04. The procedural path defines its shape.
- for(let x=0;x<width;x++){
-  const i=Math.floor(x/8)
-  const top=Math.round(snowLipSamples[i]+(snowLipSamples[i+1]-snowLipSamples[i])*(x%8)/8)
-  paint.drawImage(snowImages.CN04,48+x,top+3,1,12,x,0,1,12)
- }
- const tile=document.createElement('canvas')
- tile.width=width*2
- tile.height=24
- const ctx=tile.getContext('2d')
- for(let i=0;i<4;i++){
-  const mirrorX=i%2,mirrorY=i>=2
-  ctx.save()
-  ctx.translate(mirrorX?tile.width:0,mirrorY?tile.height:0)
-  ctx.scale(mirrorX?-1:1,mirrorY?-1:1)
-  ctx.drawImage(strip,0,0)
-  ctx.restore()
- }
- snowSurfacePattern=c.createPattern(tile,'repeat')
- return snowSurfacePattern
-}
-
 const snowBreakRows=[
  [[149,0,125,94],[302,0,126,94],[436,0,180,94],[626,0,166,94],[802,33,137,61]],
  [[142,94,122,102],[290,95,116,101],[410,94,186,101],[597,96,169,98],[779,111,162,83]],
@@ -130,6 +251,7 @@ function* snowObstaclesAlong(from,to){
 }
 function isRoadGate(sticker){return Boolean(sticker.front||sticker.gate)}
 // The standing frame is alpha-trimmed to 571 px. Gameplay renders it at .25 ? .9.
+const snowLeiaSpriteScale=.70
 const snowLeiaHeight=571*.25*.9
 function snowObstacleWidth(sticker){
  const crop=sticker.breakFrames?.[0]??sticker.crop
@@ -240,56 +362,6 @@ function drawSnowObstacleLayer(obstacles,y,foreground,night){
  drawRoadObstacles(obstacles,y,foreground,night)
 }
 
-const snowMountainLayers={}
-for(const [id,haze] of [['CN01',.42],['CN02',.19],['CN03',.23]]){
- const image=snowImages[id]
- const prepare=()=>{
-  const crop=snowCrops[id][0],width=crop[2],height=crop[3]
-  // Slide a single window across the strip. Mirrored edges meet without overlap.
-  const strip=document.createElement('canvas')
-  strip.width=width*3
-  strip.height=height
-  const ctx=strip.getContext('2d')
-  for(let i=0;i<3;i++){
-   ctx.save()
-   ctx.translate((i+i%2)*width,0)
-   if(i===1)ctx.scale(-1,1)
-   ctx.drawImage(image,...crop,0,0,width,height)
-   ctx.drawImage(image,...crop,0,0,width,height)
-   ctx.restore()
-  }
-  ctx.globalCompositeOperation='source-atop'
-  ctx.fillStyle=`rgba(202,221,233,${haze})`
-  ctx.fillRect(0,0,strip.width,height)
-  const night=document.createElement('canvas')
-  night.width=strip.width
-  night.height=height
-  const shade=night.getContext('2d')
-  shade.drawImage(strip,0,0)
-  shade.globalCompositeOperation='source-atop'
-  shade.fillStyle=id==='CN01'?'#3e557798':'#314b71a6'
-  shade.fillRect(0,0,night.width,height)
-  snowMountainLayers[id]={strip,night,width,height}
- }
- if(image.complete&&image.naturalWidth)prepare()
- else image.addEventListener('load',prepare,{once:true})
-}
-function drawSnowMountain(id,w,offset,bottom,width,night){
- const layer=snowMountainLayers[id]
- if(!layer)return
- const scale=Math.max(width,w+1)/layer.width
- const sourceX=snowModulo(offset/scale,layer.width*2)
- const height=layer.height*scale
- const window=[sourceX,0,w/scale,layer.height,0,bottom-height,w,height]
- if(night<1)c.drawImage(layer.strip,...window)
- if(night>0){
-  c.save()
-  c.globalAlpha=night
-  c.drawImage(layer.night,...window)
-  c.restore()
- }
-}
-
 const snowNightAtlases=[new WeakMap(),new WeakMap()]
 function snowNightAtlas(image,decoration){
  const cache=snowNightAtlases[Number(decoration)]
@@ -388,278 +460,313 @@ function snowSprite(id,index,x,bottom,width,flip=false,night=0,angle=0){
   c.restore()
  }else drawSnowLit(image,night,true,...rectangle,x-width/2,bottom-height,width,height)
 }
-function snowPanorama(id,index,w,offset,bottom,width,alpha=1){
- const from=Math.floor(offset/width)
- const to=Math.floor((offset+w)/width)
- c.save()
- c.globalAlpha=alpha
- for(let i=from;i<=to;i++)snowSprite(id,index,(i+.5)*width-offset,bottom,width+1,i%2!==0)
- c.restore()
-}
-
-const snowDecorationGroups={
- plants:[['CN06',[6,7,8,9,10,11]],['CN05B',[9,10,14,15,16]],['CN10A',[16]]],
- shrubs:[['CN06',[3,4,5,17]],['CN05B',[11,12,13]]],
- rocks:[['CN06',[0,1,2,12,13]],['CN05B',[3,7]],['CN08',[10,11,12]],['CN09',[11,12,13]],['CN10A',[15,17]]],
- trees:[['CN05',[0,1,2,3]],['CN05B',[0,1,2,4,5]]],
- landmarks:[['CN09',[0,1,2,3,4,5,6,7,8,9,10]],['CN10A',[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]],['CN05B',[6,8]],['CN06',[14,15,16]]]
-}
-const snowDecorationSprites=Object.fromEntries(Object.entries(snowDecorationGroups).map(([kind,groups])=>
- [kind,groups.flatMap(([id,indices])=>indices.map(index=>({id,index})))]))
-const snowDecorationSizes={
- plants:[.23,.34],shrubs:[.34,.49],rocks:[.34,.46],trees:[1.5,1.83],landmarks:[.46,.66]
-}
-const snowDecorationSequence=['plants',null,'shrubs','rocks',null,'trees','plants',null,'landmarks','shrubs',null,'plants']
-function drawSnowDecorations(w,worldLeft,baseline,night){
- const spacing=218
- const first=Math.floor((worldLeft-180)/spacing)
- const last=Math.floor((worldLeft+w+180)/spacing)
- const neighbors=[...snowObstaclesAlong(worldLeft-330,worldLeft+w+330)]
- for(let cell=first;cell<=last;cell++){
-  const kind=snowDecorationSequence[snowModulo(cell,snowDecorationSequence.length)]
-  if(!kind)continue
-  const hash=Math.imul(cell^terrainSeed,0x9e3779b1)>>>0
-  const variation=(hash>>>8)%101/100
-  const position=cell*spacing+68+variation*82
-  const sprites=snowDecorationSprites[kind]
-  const {id,index}=sprites[hash%sprites.length]
-  const crop=snowCrops[id][index]
-  const [min,max]=snowDecorationSizes[kind]
-  const height=snowLeiaHeight*(min+(max-min)*variation)
-  const width=height*crop[2]/crop[3]
-  if(nearTerrainGap(position,width*.5+35))continue
-  if(neighbors.some(obstacle=>Math.abs(obstacle.position-position)<(width+snowObstacleWidth(obstacle.sticker))/2+55))continue
-  const floor=terrainHeight(position)
-  if(floor===null)continue
-  const built=kind==='landmarks'||kind==='rocks'
-  const {angle,drop}=snowGroundPose(position,width,built?.32:.14,built?.35:.11)
-  snowSprite(id,index,position-worldLeft,baseline-floor+drop,width,variation>.53,night,angle)
- }
-}
-
-function highlandBackground(w,offset,seconds){
+function highlandBackground(w,worldLeft,seconds,cameraElevation,zoom,baseline){
  const phase=skyPhase(seconds)
  const night=snowLayers.lighting?phase.nightBlend:0
- if(snowLayers.sky)drawSky(w,phase)
+ if(snowLayers.sky)drawSky(w,phase,snowParallaxOffset(worldLeft,'sky'))
  else{
   c.fillStyle='#263449'
   c.fillRect(0,0,w,400)
  }
- const elevation=Math.max(-12,Math.min(105,terrainCamera))
- const distance=c.createLinearGradient(0,244,0,395)
- distance.addColorStop(0,'#bfd4e100')
- const horizon=[178-118*night,199-114*night,216-101*night].map(Math.round)
- distance.addColorStop(1,`rgb(${horizon.join(',')})`)
- c.fillStyle=distance
- c.fillRect(0,244,w,156)
- if(snowLayers.far)drawSnowMountain('CN01',w,offset*.071,287+elevation*.045,1040,night)
- const near=(terrainSeed&1)?'CN02':'CN03'
- if(snowLayers.near)drawSnowMountain(near,w,offset*.19,340+elevation*.09,1000,night)
+ const elevation=Math.max(-12,Math.min(105,cameraElevation))
+ drawSnowLandscape(w,worldLeft,elevation,night,zoom,baseline)
  return night
 }
 
-let snowRockPattern
-function getSnowRockPattern(){
- if(snowRockPattern||!snowImages['CN07-2'].naturalWidth)return snowRockPattern
- const tile=document.createElement('canvas')
- tile.width=648
- tile.height=180
- const ctx=tile.getContext('2d')
- ctx.fillStyle='#6a657a'
- ctx.fillRect(0,0,tile.width,tile.height)
- // Wrap staggered samples so the pattern has no tile seam in either direction.
- const samples=[[99,276,116,22],[275,276,335,23],[666,277,215,23],[927,276,64,24]]
- const patches=samples.map(crop=>{
-  const patch=document.createElement('canvas')
-  patch.width=crop[2]
-  patch.height=80
-  const paint=patch.getContext('2d')
-  paint.drawImage(snowImages['CN07-2'],...crop,0,0,patch.width,patch.height)
-  paint.globalCompositeOperation='destination-in'
-  for(const [width,height] of [[patch.width,0],[0,patch.height]]){
-   const fade=paint.createLinearGradient(0,0,width,height)
-   fade.addColorStop(0,'#0000')
-   fade.addColorStop(.14,'#000')
-   fade.addColorStop(.86,'#000')
-   fade.addColorStop(1,'#0000')
-   paint.fillStyle=fade
-   paint.fillRect(0,0,patch.width,patch.height)
-  }
-  return patch
- })
- for(let row=0;row<3;row++){
-  const y=row*60-14
-  let x=(row*137)%tile.width-32
-  for(let i=0;i<patches.length;i++){
-   const patch=patches[(i+row)%patches.length]
-   for(const dx of [-tile.width,0,tile.width]){
-    for(const dy of [-tile.height,0,tile.height])ctx.drawImage(patch,x+dx,y+dy)
-   }
-   x+=patch.width-34
-  }
- }
- snowRockPattern=c.createPattern(tile,'repeat')
- return snowRockPattern
+// Interior swatches exclude the snow, sticker outlines and transparency around each rock.
+const snowRockSwatches={
+ CN07:[[253,274,152,43],[449,267,124,35],[714,269,138,31],[862,266,67,53]],
+ 'CN07-2':[[275,277,45,58],[383,274,91,58],[674,276,85,61],[804,274,78,43]],
+ CN08:[[153,174,91,43],[384,184,93,31],[673,64,126,22]]
+}
+const snowPaperSwatches={
+ CN04:[[140,20,43,10],[515,119,43,10],[290,220,43,10],[365,291,43,10]],
+ CN07:[[265,207,74,16],[554,211,55,16]],
+ 'CN07-2':[[392,230,58,16],[839,232,56,15]]
 }
 
-const snowCliffFaces=[]
-snowImages.CN13.addEventListener('load',()=>{
- // Use the inside of each rock face, away from the white sticker perimeter.
- for(const [index,crop] of [[0,[966,89,72,65]],[1,[30,78,53,81]]]){
+function snowTerrainHash(x,y){
+ let value=Math.imul(x^terrainSeed,0x9e3779b1)^Math.imul(y,0x85ebca6b)
+ value=Math.imul(value^(value>>>16),0x7feb352d)
+ return (value^(value>>>15))>>>0
+}
+
+function snowTerrainSwatch(image,rectangle){
+ const [, ,width,height]=rectangle
+ const patch=document.createElement('canvas')
+ patch.width=width
+ patch.height=height
+ const paint=patch.getContext('2d')
+ paint.drawImage(image,...rectangle,0,0,width,height)
+ paint.globalCompositeOperation='destination-in'
+ for(const [x,y] of [[width,0],[0,height]]){
+  const fade=paint.createLinearGradient(0,0,x,y)
+  fade.addColorStop(0,'#0000')
+  fade.addColorStop(.20,'#000')
+  fade.addColorStop(.80,'#000')
+  fade.addColorStop(1,'#0000')
+  paint.fillStyle=fade
+  paint.fillRect(0,0,width,height)
+ }
+ return patch
+}
+
+function createSnowTerrainPattern(swatches,cellWidth,cellHeight,columns,rows,color){
+ const sheets=Object.entries(swatches)
+ if(sheets.some(([id])=>!snowImages[id].naturalWidth))return
+ const patches=sheets.flatMap(([id,crops])=>crops.map(crop=>snowTerrainSwatch(snowImages[id],crop)))
+ const tile=document.createElement('canvas')
+ tile.width=columns*cellWidth
+ tile.height=rows*cellHeight
+ const paint=tile.getContext('2d')
+ paint.fillStyle=color
+ paint.fillRect(0,0,tile.width,tile.height)
+ // Copy the same overlapping cells across both edges so the Canvas repeat stays seamless.
+ const margin=Math.ceil(Math.max(...patches.map(patch=>{
+  const scale=1.8*Math.max(cellWidth/patch.width,cellHeight/patch.height)
+  return Math.max(patch.width*scale/cellWidth,patch.height*scale/cellHeight)/2
+ })))+1
+ for(let row=-margin;row<rows+margin;row++){
+  for(let column=-margin;column<columns+margin;column++){
+   const hash=snowTerrainHash(snowModulo(column,columns),snowModulo(row,rows))
+   const patch=patches[hash%patches.length]
+   const scale=(1.55+(hash>>>24)/1020)*Math.max(cellWidth/patch.width,cellHeight/patch.height)
+   const width=patch.width*scale,height=patch.height*scale
+   const x=(column+.22+((hash>>>8)&255)/455)*cellWidth
+   const y=(row+.22+((hash>>>16)&255)/455)*cellHeight
+   paint.save()
+   paint.translate(x,y)
+   if(hash&1)paint.scale(-1,1)
+   paint.drawImage(patch,-width/2,-height/2,width,height)
+   paint.restore()
+  }
+ }
+ return c.createPattern(tile,'repeat')
+}
+
+let snowRockPattern,snowSurfacePattern
+
+const snowCliffArt={width:176,height:144,top:-8,faces:[]}
+
+function prepareSnowCliffFace(index){
+ const art=snowEnvironmentSprite('cliffs','CN13',index)
+ if(!art)return
+ const {width,height}=snowCliffArt
+ const fadeFace=source=>{
   const layer=document.createElement('canvas')
-  layer.width=80
-  layer.height=144
-  const ctx=layer.getContext('2d')
-  ctx.drawImage(snowImages.CN13,...crop,0,0,80,144)
-  ctx.globalCompositeOperation='destination-in'
-  const lateral=ctx.createLinearGradient(index?80:0,0,index?0:80,0)
-  lateral.addColorStop(0,'#000')
-  lateral.addColorStop(1,'#0000')
-  ctx.fillStyle=lateral
-  ctx.fillRect(0,0,80,144)
-  const vertical=ctx.createLinearGradient(0,0,0,144)
-  vertical.addColorStop(0,'#0000')
-  vertical.addColorStop(.15,'#000')
-  vertical.addColorStop(.62,'#000')
-  vertical.addColorStop(1,'#0000')
-  ctx.fillStyle=vertical
-  ctx.fillRect(0,0,80,144)
-  snowCliffFaces[index]=layer
+  layer.width=2*width
+  layer.height=2*height
+  const paint=layer.getContext('2d')
+  paint.scale(2,2)
+  paint.drawImage(source,0,0,width,height)
+  paint.globalCompositeOperation='destination-in'
+  // The inner end and the lower rock dissolve into the existing terrain.
+  const inward=paint.createLinearGradient(index?0:width,0,index?width:0,0)
+  inward.addColorStop(0,'#000')
+  inward.addColorStop(.42,'#000')
+  inward.addColorStop(1,'#0000')
+  paint.fillStyle=inward
+  paint.fillRect(0,0,width,height)
+  const down=paint.createLinearGradient(0,0,0,height)
+  down.addColorStop(0,'#0000')
+  down.addColorStop(.12,'#000')
+  down.addColorStop(.48,'#000')
+  down.addColorStop(.90,'#0000')
+  paint.fillStyle=down
+  paint.fillRect(0,0,width,height)
+  return layer
  }
-})
-function drawSnowCliffs(left,top,right,bottom){
- if(snowCliffFaces.length!==2)return
- c.save()
- c.globalAlpha=.65
- c.drawImage(snowCliffFaces[0],left,top+27)
- c.drawImage(snowCliffFaces[1],right-80,bottom+27)
- c.restore()
+ return {day:fadeFace(art.day),night:fadeFace(art.night)}
 }
-function snowTerrainPaths(w,worldLeft,baseline){
- const first=Math.floor(worldLeft/terrainLength)
- const last=Math.floor((worldLeft+w)/terrainLength)
- const rock=new Path2D(),snow=new Path2D(),lip=new Path2D()
- const cliffs=[]
- for(let index=first-1;index<=last;index++){
-  const chunk=terrainChunk(index),next=terrainChunk(index+1)
-  const ridge=chunk.slopes[1].map(([x,level])=>[chunk.start+x-worldLeft,baseline-level])
-  ridge.push(...next.slopes[0].slice(1).map(([x,level])=>[next.start+x-worldLeft,baseline-level]))
-  const [left,top]=ridge[0],[right,bottom]=ridge.at(-1)
-  if(right<0||left>w)continue
-  cliffs.push([left,top,right,bottom])
-  for(const path of [rock,snow,lip]){
-   path.moveTo(left,top)
-   for(let i=1;i<ridge.length;i++)path.lineTo(...ridge[i])
-  }
-  // Only the rim is part of the collision path. Below it the rock recedes naturally.
-  rock.bezierCurveTo(right,bottom+29,right-18,bottom+63,right-21,bottom+100)
-  rock.bezierCurveTo(right-26,bottom+157,right-46,bottom+192,right-38,720)
-  rock.lineTo(left+38,720)
-  rock.bezierCurveTo(left+46,top+192,left+26,top+157,left+21,top+100)
-  rock.bezierCurveTo(left+18,top+63,left,top+29,left,top)
-  rock.closePath()
-  for(const [path,thickness,amplitude] of [[snow,26,3.5],[lip,7,1.8]]){
-   path.lineTo(right,bottom+thickness)
-   for(let i=ridge.length-1;i>0;i--){
-    const [x,y]=ridge[i-1],[end,finish]=ridge[i]
-    const steps=Math.max(1,Math.ceil((end-x)/11))
-    for(let j=steps-1;j>=0;j--){
-     const fraction=j/steps,px=x+(end-x)*fraction
-     const edge=Math.min(1,(px-left)/18,(right-px)/18)
-     const scallop=Math.sin((worldLeft+px)*.079)*amplitude+Math.sin((worldLeft+px)*.143)*amplitude*.33
-     path.lineTo(px,y+(finish-y)*fraction+thickness+edge*scallop)
-    }
+
+function drawSnowCliffFace(index,rim,y,night){
+ const {width,height,top,faces}=snowCliffArt
+ if(!snowImages.CN13.complete||!snowImages.CN13.naturalWidth)return
+ const face=faces[index]??=prepareSnowCliffFace(index)
+ if(!face)return
+ const x=index?rim:rim-width
+ c.drawImage(night===1?face.night:face.day,x,y+top,width,height)
+ if(night>0&&night<1){
+  c.save()
+  c.globalAlpha*=night
+  c.drawImage(face.night,x,y+top,width,height)
+  c.restore()
+ }
+}
+const snowTerrainMeshCache=new Map()
+
+function snowCutNoise(x,spacing,salt){
+ const cell=Math.floor(x/spacing),fraction=x/spacing-cell
+ const left=snowTerrainHash(cell,salt)/0xffffffff
+ const right=snowTerrainHash(cell+1,salt)/0xffffffff
+ return 2*(left+(right-left)*fraction*fraction*(3-2*fraction))-1
+}
+
+function snowTerrainPaths(chunk,next){
+ const cached=snowTerrainMeshCache.get(chunk.index)
+ if(cached)return cached
+ // One ridge per solid landmass. The boundary between chunks is an ordinary vertex.
+ const ridge=chunk.slopes[1].map(([x,level])=>[chunk.start+x,-level])
+ ridge.push(...next.slopes[0].slice(1).map(([x,level])=>[next.start+x,-level]))
+ const [left,top]=ridge[0],[right,bottom]=ridge.at(-1)
+ const rock=new Path2D(),snow=new Path2D(),paper=new Path2D(),lip=new Path2D(),cliffClip=new Path2D()
+ const outerShadow=new Path2D(),innerShadow=new Path2D()
+ const cuts=[[outerShadow,36,3.3],[innerShadow,30,3],[snow,25,2.8],[paper,17,2.2],[lip,6,1.2]]
+ for(const path of [rock,cliffClip,...cuts.map(([path])=>path)]){
+  path.moveTo(left,top)
+  for(let i=1;i<ridge.length;i++)path.lineTo(...ridge[i])
+ }
+ // The snow lip starts at the physical edge. The rock recedes beneath the hanging ice.
+ rock.bezierCurveTo(right,bottom+17,right-8,bottom+36,right-32,bottom+54)
+ rock.bezierCurveTo(right-71,bottom+83,right-72,bottom+127,right-78,500)
+ rock.lineTo(left+78,500)
+ rock.bezierCurveTo(left+72,top+127,left+71,top+83,left+32,top+54)
+ rock.bezierCurveTo(left+8,top+36,left,top+17,left,top)
+ rock.closePath()
+ // Clip the top to the ridge and let icicles hang past the receding rock.
+ cliffClip.lineTo(right,500)
+ cliffClip.lineTo(left,500)
+ cliffClip.closePath()
+
+ for(const [path,thickness] of cuts)path.lineTo(right,bottom+thickness)
+ for(let i=ridge.length-1;i>0;i--){
+  const [x,y]=ridge[i-1],[end,finish]=ridge[i]
+  const steps=Math.max(1,Math.ceil((end-x)/9))
+  for(let j=steps-1;j>=0;j--){
+   const fraction=j/steps,px=x+(end-x)*fraction,py=y+(finish-y)*fraction
+   const edge=Math.min(1,(px-left)/18,(right-px)/18)
+   const depthScale=1+edge*(Math.min(1.22,1/Math.cos(snowSurfaceAngle(px,12)))-1)
+   const grain=.68*snowCutNoise(px,36,17)+.32*snowCutNoise(px,14,41)
+   for(const [path,thickness,amplitude] of cuts){
+    path.lineTo(px,py+thickness*depthScale+grain*amplitude*edge)
    }
-   path.closePath()
   }
  }
- return {rock,snow,lip,cliffs,first,last}
+ for(const [path] of cuts)path.closePath()
+ const mesh={ridge,rock,snow,paper,lip,outerShadow,innerShadow,cliffClip,cliffs:[left,top,right,bottom]}
+ if(snowTerrainMeshCache.size>=12)snowTerrainMeshCache.delete(snowTerrainMeshCache.keys().next().value)
+ snowTerrainMeshCache.set(chunk.index,mesh)
+ return mesh
 }
-function paintSnowTexture(path,pattern,color,w,worldLeft,baseline,scale=1){
- c.save()
- c.clip(path)
- c.translate(-worldLeft,baseline)
- c.scale(scale,scale)
- c.fillStyle=pattern??color
- c.fillRect(worldLeft/scale,-680/scale,w/scale,1300/scale)
- c.restore()
-}
+
 function highlandRoad(w,offset,runnerX,baseline,night){
  const worldLeft=offset-runnerX
- const {rock,snow,lip,cliffs,first,last}=snowTerrainPaths(w,worldLeft,baseline)
- if(snowLayers.rock)paintSnowTexture(rock,getSnowRockPattern(),'#615b72',w,worldLeft,baseline,1.54)
- if(snowLayers.rock||snowLayers.cliffs){
-  c.save()
-  c.clip(rock)
-  if(snowLayers.cliffs)for(const cliff of cliffs)drawSnowCliffs(...cliff)
-  if(snowLayers.rock){
-   const shadow=c.createLinearGradient(0,baseline-80,0,baseline+230)
-   shadow.addColorStop(0,`rgba(37,45,66,${.04+night*.23})`)
-   shadow.addColorStop(.54,`rgba(42,51,76,${.29+night*.19})`)
-   shadow.addColorStop(1,'#273349cb')
-   c.fillStyle=shadow
-   c.fillRect(0,0,w,700)
-  }
-  c.restore()
- }
- if(snowLayers.surface){
-  c.save()
-  c.clip(rock)
-  c.fillStyle='#b0c9de'
-  c.fill(snow)
-  c.save()
-  c.globalAlpha=.68
-  paintSnowTexture(snow,getSnowSurfacePattern(),'#d9e8f2',w,worldLeft,baseline,1.25)
-  c.restore()
-  c.fillStyle='#f1f6f8bf'
-  c.fill(lip)
-  if(night){
-   c.globalAlpha=night*.31
-   c.fillStyle='#53739a'
-   c.fill(snow)
-  }
-  c.restore()
- }
-
- // Shade the open air of the gap below the playable edges.
- if(!snowLayers.fog)return
- for(let index=first;index<=last;index++){
-  const chunk=terrainChunk(index)
-  const x=chunk.start+chunk.gap-worldLeft
-  const span=chunk.farEdge-chunk.gap
-  const y=baseline-Math.min(chunk.slopes[0].at(-1)[1],chunk.slopes[1][0][1])
-  if(x>w||x+span<0)continue
-  c.save()
-  const depth=c.createLinearGradient(0,y+82,0,y+236)
-  depth.addColorStop(0,'#789cbc00')
-  depth.addColorStop(1,night?'#607c9b66':'#789fb677')
-  c.fillStyle=depth
-  c.fillRect(x,y+82,span,517)
-  c.restore()
- }
-}
-
-function highlandForeground(w,offset){
- if(snowLayers.fog)snowPanorama('CN14',2,w,offset*.61+skyElapsed*14,420,680,.085)
-}
-function drawSnowWeather(w,offset,seconds,night){
- const cols=27
+ const first=Math.floor(worldLeft/terrainLength)
+ const last=Math.floor((worldLeft+w)/terrainLength)
  c.save()
- const gust=Math.sin(seconds*.91)*9
- for(let i=0;i<cols;i++){
-  const speed=13+(i%7)*5
-  const x=snowModulo(i*149.38+seconds*(speed*.39+6)+gust*Math.sin(i*.2)-offset*(.09+i%4*.035),w+48)-24
-  const y=snowModulo(i*97.17+seconds*speed,430)-16
-  const size=2.6+(i%6)*.72
-  c.globalAlpha=(.24+i%5*.07)*(1-night*.17)
-  snowSprite('CN12',i%6,x,y,size)
+ c.translate(-worldLeft,baseline)
+ let depth
+ if(snowLayers.rock){
+  snowRockPattern??=createSnowTerrainPattern(snowRockSwatches,80,52,32,10,'#62556d')
+  depth=c.createLinearGradient(0,-125,0,245)
+  depth.addColorStop(0,`rgba(38,43,62,${.02+night*.13})`)
+  depth.addColorStop(.52,`rgba(38,43,62,${.10+night*.19})`)
+  depth.addColorStop(1,`rgba(35,42,62,${.32+night*.20})`)
+ }
+ if(snowLayers.surface)snowSurfacePattern??=createSnowTerrainPattern(snowPaperSwatches,55,20,36,5,'#dce8f6')
+ for(let index=first-1;index<=last;index++){
+  const chunk=terrainChunk(index),next=terrainChunk(index+1)
+  if(chunk.start+chunk.farEdge>worldLeft+w+24||next.start+next.gap<worldLeft-24)continue
+  const {rock,snow,paper,lip,outerShadow,innerShadow,cliffClip,cliffs}=snowTerrainPaths(chunk,next)
+  if(snowLayers.rock){
+   c.fillStyle=snowRockPattern??'#62556d'
+   c.fill(rock)
+  }
+  c.save()
+  c.clip(rock)
+  if(depth){
+   c.fillStyle=depth
+   // Use the clip for the depth wash without applying the rock silhouette twice.
+   c.fillRect(worldLeft,-400,w,1000)
+  }
+  if(snowLayers.surface){
+   if(snowLayers.rock){
+    c.fillStyle='#20243c12'
+    c.fill(outerShadow)
+    c.fillStyle='#20243c1a'
+    c.fill(innerShadow)
+   }
+   c.fillStyle='#aec8e0'
+   c.fill(snow)
+   c.fillStyle=snowSurfacePattern??'#dce8f6'
+   c.fill(paper)
+   c.fillStyle='#edf4fc70'
+   c.fill(lip)
+   if(night){
+    c.globalAlpha=night*.31
+    c.fillStyle='#53739a'
+    c.fill(snow)
+   }
+  }
+  c.restore()
+  if(snowLayers.cliffs){
+   const [left,top,right,bottom]=cliffs
+   c.save()
+   c.clip(cliffClip)
+   if(left>=worldLeft-snowCliffArt.width)drawSnowCliffFace(1,left,top,night)
+   if(right<=worldLeft+w+snowCliffArt.width)drawSnowCliffFace(0,right,bottom,night)
+   c.restore()
+  }
  }
  c.restore()
- const gustPhase=seconds%13
- if(gustPhase<2.4){
-  const progress=gustPhase/2.4
-  drawSnowMotion('windAlt',w*(-.15+1.3*progress),132,70,.87+.13*progress,true)
+
+}
+
+const snowFlurryLayers={
+ distant:{salt:1361,density:.117,size:[1.25,4.3],fall:[20,37],drift:[3,8],opacity:[.36,.62],blur:0,flakes:[]},
+ middle:{salt:1487,density:.053,size:[2.7,8.4],fall:[32,57],drift:[5,12],opacity:[.43,.72],blur:.085,flakes:[],sprites:[]},
+ near:{salt:1637,density:.021,size:[5.2,14],fall:[42,74],drift:[8,17],opacity:[.34,.57],blur:.17,flakes:[],sprites:[]}
+}
+const snowFlurryShapes=[5,5,4,5,2,5,1,4]
+
+function snowFlurryParticle(index,layer){
+ const random=channel=>snowTerrainHash(index+1,layer.salt+channel)/0x100000000
+ const range=([min,max],channel)=>min+(max-min)*random(channel)
+ const [minSize,maxSize]=layer.size
+ // Favor the smaller flakes while allowing a few large flakes across each plane.
+ const size=minSize+(maxSize-minSize)*random(2)**1.35
+ return {
+  x:random(0),y:random(1),size,fall:range(layer.fall,3),
+  drift:range(layer.drift,4),opacity:range(layer.opacity,5),sway:random(6)*2*Math.PI,
+  shape:snowFlurryShapes[Math.floor(random(7)*snowFlurryShapes.length)]
  }
+}
+
+function prepareSnowFlurrySprite(image,shape,blur){
+ const crop=snowCrops.CN12[shape]
+ const width=48,height=Math.round(width*crop[3]/crop[2])
+ const radius=width*blur,padding=Math.ceil(radius*3)
+ const sprite=document.createElement('canvas')
+ sprite.width=width+2*padding
+ sprite.height=height+2*padding
+ const paint=sprite.getContext('2d')
+ // Bake the soft edges once per shape so the falling particles need no live blur.
+ paint.filter=`blur(${radius}px)`
+ paint.drawImage(image,...crop,padding,padding,width,height)
+ return {sprite,width,padding}
+}
+
+function drawSnowWeather(w,seconds,night,plane){
+ const image=snowImages.CN12
+ if(!image.complete||!image.naturalWidth)return
+ const layer=snowFlurryLayers[plane]
+ const count=Math.ceil(w*layer.density)
+ const margin=24,width=w+2*margin,height=snowViewportHeight+2*margin
+ const breeze=Math.sin(seconds*.42)*10
+ c.save()
+ for(let i=0;i<count;i++){
+  const flake=layer.flakes[i]??=snowFlurryParticle(i,layer)
+  const sway=Math.sin(seconds*.95+flake.sway)*4
+  const x=snowModulo(flake.x*width+seconds*flake.drift+sway+breeze,width)-margin
+  const y=snowModulo(flake.y*height+seconds*flake.fall,height)-margin
+  c.globalAlpha=flake.opacity*(1-night*.24)
+  if(layer.blur){
+   const {sprite,width,padding}=layer.sprites[flake.shape]??=prepareSnowFlurrySprite(image,flake.shape,layer.blur)
+   const scale=flake.size/width
+   c.drawImage(sprite,x-sprite.width*scale/2,y-(sprite.height-padding)*scale,sprite.width*scale,sprite.height*scale)
+  }else snowSprite('CN12',flake.shape,x,y,flake.size)
+ }
+ c.restore()
 }
 
 const snowMotionCrops={
@@ -667,10 +774,10 @@ const snowMotionCrops={
  spiral:[715,4,217,138],glint:[936,4,125,136],
  iceImpact:[22,143,207,115],cracks:[230,176,225,81],
  run:[869,140,207,110],slide:[21,271,420,77],
- puff:[425,271,208,75],windAlt:[635,253,205,92],iceCluster:[850,250,201,106]
+ puff:[425,271,208,75],iceCluster:[850,250,201,106]
 }
-function drawSnowMotion(effect,x,y,width,age,weather=false){
- if(!weather&&!snowLayers.effects)return
+function drawSnowMotion(effect,x,y,width,age){
+ if(!snowLayers.effects)return
  const image=snowImages.EFECTOS
  if(!image.naturalWidth)return
  const crop=snowMotionCrops[effect]
